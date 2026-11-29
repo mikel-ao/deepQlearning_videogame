@@ -32,7 +32,8 @@ args = p.parse_args()
 NAMES = {"ss4_long": "base (6 acciones)", "b3_a3": "3 acciones", "b3_demo": "+ mis partidas",
          "b3_dqfd": "+ partidas + margen", "b3_start": "+ partidas + mis estados", "b3_corner": "3 acc. + castigo esquinas",
          "b4_clip": "gradient clipping", "b4_tau": "red objetivo suave", "b4_n3": "n-step 3",
-         "b4_duel": "dueling", "b4_mdqn": "Munchausen", "b4_lrdec": "lr decreciente"}
+         "b4_duel": "dueling", "b4_mdqn": "Munchausen", "b4_lrdec": "lr decreciente",
+         "b5_mdqn_lrdec": "Munchausen + lr decr.", "b5_mdqn_corner": "Munchausen + esquinas"}
 
 
 def load(run):
