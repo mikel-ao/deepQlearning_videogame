@@ -81,11 +81,11 @@ y PyTorch con CUDA.
 | `agent.py` | Entrenamiento y prueba. Incluye el entorno con apilado opcional, ε-greedy, replay, DQN / Double DQN, red objetivo, pérdida de vida como terminal, evaluación periódica, snapshots, checkpoints y gráfica. También las opciones de las series 3–5: 3 acciones, partidas humanas, margen DQfD, arranque desde estados del emulador, castigo por esquinas, clipping, Polyak, n-step, dueling, Munchausen y lr decreciente. |
 | `dqn.py` | La red: MLP de dos capas ocultas (y variante dueling) de la RAM normalizada a un valor Q por acción. |
 | `experience_replay.py` | Replay memory: cola de tamaño fijo con muestreo aleatorio. |
-| `hyperparameters.yml` | Un bloque por experimento: `demonattack_*` (fase 1), `ss4_long_*` (fase 2) y `b2_*` … `b5_*` (series 2–5). |
+| `hyperparameters.yml` | Un bloque por experimento: `demonattack_*` (fase 1), `ss4_long_*` (fase 2) y `b2_*` … `b5_*` (series 2b–5). |
 | `eval_snapshots.py` | Reevalúa snapshots con muchas partidas y semillas fijas. El CSV (`runs/<set>_snapshot_eval_g30.csv`) acumula resultados, y el mejor se copia como `runs/<set>_best_confirmed_g30.pt`. |
 | `compare_groups.py` | Compara grupos de entrenamientos (todas sus semillas) a partir de las reevaluaciones. |
 | `resumen.py` | Tabla con el estado de cada entrenamiento en curso (episodio, media, mejor evaluación, velocidad, % en la pared). |
-| `make_batch2.py` … `make_batch5.py` | Generan los bloques de las series 2 a 5 en `hyperparameters.yml`. Se ejecutan una sola vez. |
+| `make_batch2.py` … `make_batch5.py` | Generan los bloques de las series 2b a 5 en `hyperparameters.yml`. Se ejecutan una sola vez. |
 | `run_long.sh` | Lanza en tmux los entrenamientos largos de la fase 2. |
 | `make_video.py` | MP4 de progreso, con una partida por snapshot. |
 | `test_env.py` | Comprobación rápida del entorno con acciones aleatorias (abre una ventana). |
@@ -144,7 +144,7 @@ python ram/eval_snapshots.py ss4_long_s3 --every 100
 `run_long.sh` fija `OMP_NUM_THREADS=1` y `MKL_NUM_THREADS=1`, y los bloques usan `torch_threads: 1`, para que los
 procesos no compitan por los núcleos. Cada uno ocupa ~1,5 GB de RAM con una replay de 500.000.
 
-### Series 2 a 5 (RAM)
+### Series 2b a 5 (RAM)
 
 Los bloques ya están en `ram/hyperparameters.yml`. Los `make_batch*.py` solo hacen falta para regenerarlos en un YAML
 nuevo (se niegan a ejecutarse si los bloques ya existen). Cada entrenamiento se lanza igual que en la fase 2, y los
@@ -258,11 +258,11 @@ Mejor snapshot confirmado de cada uno (30 partidas, mismas semillas, ε = 0; med
 - A veces el agente **se esconde en una esquina**: sobrevive hasta el límite de 27.000 pasos disparando hacia
   arriba y hace unos 70 puntos.
 
-### Series 2 a 5
+### Series 2b a 5
 
 | Serie | Qué se probó | Resultado |
 |---|---|---|
-| 2 (`b2_*`) | lr 5e-5 y 2,5e-5, castigo −1 al perder vida, red objetivo cada 30.000 pasos | 1.004 ± 128; ninguno sube el techo |
+| 2b (`b2_*`) | lr 5e-5 y 2,5e-5, castigo −1 al perder vida, red objetivo cada 30.000 pasos | 1.004 ± 128; ninguno sube el techo |
 | 3 (`b3_*`) | 3 acciones, partidas humanas en el replay, margen DQfD, arranque desde estados humanos, castigo por esquinas | ninguna mejora a la base (media de snapshots 410) |
 | 4 (`b4_*`) | gradient clipping, red objetivo suave, n-step, dueling, Munchausen, lr decreciente | solo Munchausen (+25 %, media 514, ningún snapshot escondido) y lr decreciente (+9 %) |
 | 5 (`b5_*`) | más semillas de Munchausen y lr decreciente, Munchausen + lr decreciente y Munchausen + castigo por esquinas | se paró antes de terminar para dedicar la máquina a píxeles |
