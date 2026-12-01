@@ -1,0 +1,6 @@
+modelo,miles_de_pasos,media_seleccion_30,media_confirmacion,ee,mediana,min,max,partidas,snapshot
+p3_lrd_s12,22000,71927.8,72736.0,3358.0,76952.5,9960.0,109135.0,100,runs/p3_lrd_s12_snapshots/step_22000000.pt
+p3_lrd_s12,24000,66530.5,72252.2,3594.6,83120.0,8335.0,110585.0,100,runs/p3_lrd_s12_snapshots/step_24000000.pt
+p3_lrd_s12,25000,66414.0,65974.6,3532.6,70587.5,10110.0,109940.0,100,runs/p3_lrd_s12_snapshots/step_25000000.pt
+p3_lrd_s13,25000,63479.0,53894.7,3258.3,47730.0,140.0,106450.0,100,runs/p3_lrd_s13_snapshots/step_25000000.pt
+p3_lrd_s14,23000,58865.2,60353.3,3770.7,52260.0,6390.0,106440.0,100,runs/p3_lrd_s14_snapshots/step_23000000.pt
