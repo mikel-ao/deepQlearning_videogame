@@ -1,7 +1,9 @@
-import csv, numpy as np, matplotlib
+import csv, os, numpy as np, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-R = "results/"   # ejecutar desde la raíz del repo
+HERE = os.path.dirname(os.path.abspath(__file__))                 # informe/
+R = os.path.join(os.path.dirname(HERE), "results") + os.sep       # results/ de la raíz del repo
+FIG = os.path.join(HERE, "figuras")                               # salida: informe/figuras/
 plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False, "figure.dpi": 150,
                      "pdf.fonttype": 42, "axes.grid": True, "grid.alpha": 0.25, "grid.linewidth": 0.6})
 C = {"DQN": "#6b7280", "Munchausen": "#0e7490", "LR dec. (10M)": "#c2410c", "LR dec. (25M)": "#9d174d",
@@ -30,7 +32,7 @@ for yi, (n, v, e, c) in zip(y, items):
     ax.text(v * 1.18 + (e or 0) * 1.2, yi, f"{v:,.0f}".replace(",", "."), va="center", fontsize=8)
 ax.set_yticks(y, [i[0] for i in items]); ax.set_xscale("log"); ax.set_xlim(80, 400000)
 ax.set_xlabel("Puntuación media (escala logarítmica)"); ax.grid(axis="y", visible=False)
-fig.tight_layout(); fig.savefig("informe/figuras/fig1_progresion.pdf"); plt.close(fig)
+fig.tight_layout(); fig.savefig(os.path.join(FIG, "fig1_progresion.pdf")); plt.close(fig)
 
 # ---------- Fig 2: curvas de aprendizaje
 fig, ax = plt.subplots(figsize=(6.3, 3.0))
@@ -43,7 +45,7 @@ for g, runs in groups.items():
 ax.axvline(10, color="#999", lw=0.6, ls="--")
 ax.set_xlabel("Millones de pasos de entrenamiento"); ax.set_ylabel("Media en 30 partidas (miles)")
 ax.legend(frameon=False, fontsize=8, loc="upper left"); ax.set_xlim(0, 25.5); ax.set_ylim(0, None)
-fig.tight_layout(); fig.savefig("informe/figuras/fig2_curvas.pdf"); plt.close(fig)
+fig.tight_layout(); fig.savefig(os.path.join(FIG, "fig2_curvas.pdf")); plt.close(fig)
 
 # ---------- Fig 3: EDA rangos por modelo (media±desv, mediana, mín–máx)
 def from_csv(r, k):
@@ -68,7 +70,7 @@ ax.set_ylabel("Puntos por partida (log)")
 ax.plot([], [], "o", color="#444", label="media"); ax.plot([], [], "D", mfc="white", mec="#444", label="mediana")
 ax.plot([], [], color="#444", lw=1.2, label="mínimo–máximo"); ax.fill_between([], [], color="#444", alpha=0.35, label="media ± desv.")
 ax.legend(frameon=False, fontsize=7, loc="upper left", ncol=2); ax.grid(axis="x", visible=False)
-fig.tight_layout(); fig.savefig("informe/figuras/fig3_eda_rangos.pdf"); plt.close(fig)
+fig.tight_layout(); fig.savefig(os.path.join(FIG, "fig3_eda_rangos.pdf")); plt.close(fig)
 
 # ---------- Fig 4: distribución partida a partida
 lrd10 = [98595, 98250, 85620, 83980, 79295, 70670, 65410, 63920, 59280, 51520, 50630, 49295, 42620, 40765, 35540,
@@ -93,7 +95,7 @@ for ax, (t, v, tr, c) in zip(axs, [("Humano (12)", human, [False] * 12, C["Human
 axs[0].set_ylabel("Puntos por partida (miles)")
 h, l = axs[2].get_legend_handles_labels()
 fig.legend(h, l, frameon=False, fontsize=7, loc="lower center", ncol=2)
-fig.tight_layout(rect=(0, 0.07, 1, 1)); fig.savefig("informe/figuras/fig4_distribuciones.pdf"); plt.close(fig)
+fig.tight_layout(rect=(0, 0.07, 1, 1)); fig.savefig(os.path.join(FIG, "fig4_distribuciones.pdf")); plt.close(fig)
 
 # ---------- Fig 5: dispersión frente a media (todos los snapshots de píxeles >= 2M)
 fig, axs = plt.subplots(1, 2, figsize=(6.5, 2.8))
@@ -107,5 +109,5 @@ for k in (0.25, 0.5, 1.0):
 axs[0].set_xlabel("Media del snapshot (miles)"); axs[0].set_ylabel("Desviación típica (miles)")
 axs[1].set_xlabel("Media del snapshot (miles)"); axs[1].set_ylabel("Peor de 30 partidas (miles)")
 axs[0].legend(frameon=False, fontsize=6.5, loc="upper left")
-fig.tight_layout(); fig.savefig("informe/figuras/fig5_dispersion.pdf"); plt.close(fig)
+fig.tight_layout(); fig.savefig(os.path.join(FIG, "fig5_dispersion.pdf")); plt.close(fig)
 print("ok")
