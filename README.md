@@ -1,5 +1,9 @@
 # Deep Q-Learning en Demon Attack (RAM y píxeles)
 
+![Partida de ejemplo del mejor modelo (píxeles + CNN + LR decreciente)](videos/demo.gif)
+
+*Partida de ejemplo del mejor modelo: 72.736 ± 3.358 puntos de media en 100 partidas nuevas.*
+
 Agente DQN en PyTorch que aprende a jugar a **Demon Attack** de Atari (`ALE/DemonAttack-v5`). Primero con la
 **RAM de la consola (128 bytes)** como estado y una red densa; después con la **imagen de la pantalla** y una red
 convolucional.
