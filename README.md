@@ -1,23 +1,208 @@
-# Deep Q-Learning en Demon Attack (RAM)
+# Deep Q-Learning en Demon Attack (RAM y píxeles)
 
-Agente DQN en PyTorch que aprende a jugar a **Demon Attack** de Atari (`ALE/DemonAttack-v5`) usando como
-estado la **RAM de la consola (128 bytes)** en lugar de los píxeles de la pantalla.
+Agente DQN en PyTorch que aprende a jugar a **Demon Attack** de Atari (`ALE/DemonAttack-v5`). Primero con la
+**RAM de la consola (128 bytes)** como estado y una red densa; después con la **imagen de la pantalla** y una red
+convolucional.
 
-El código adapta la guía *"DQN PyTorch Beginners Tutorial: Flappy Bird"* a un juego de Atari y añade
-varios experimentos para estabilizar el aprendizaje, una forma más fiable de elegir el mejor modelo y
-herramientas para aprender de partidas humanas.
+El código parte de la guía *"DQN PyTorch Beginners Tutorial: Flappy Bird"* y añade experimentos para estabilizar el
+aprendizaje, una forma fiable de elegir el mejor modelo y herramientas para aprender de partidas humanas.
 
-## Resumen
+📄 **Informe completo:** [`informe/informe_dqn_demon_attack.pdf`](informe/informe_dqn_demon_attack.pdf)
 
-- **Mejor agente confirmado: 1.239 ± 143 puntos** (30 partidas, ε = 0), un ~36 % de la referencia humana
-  del paper de DQN (3.401). Lo consiguen de forma repetible 4 semillas distintas (entre 788 y 1.239).
-- **Hallazgo principal: la red encuentra buenas políticas, pero no las conserva.** Los picos duran menos de
-  100 episodios y reaparecen de forma esporádica (episodios 700, 1.100, 2.400, 4.900…). Por eso el modelo se
-  elige reevaluando snapshots, nunca el último.
-- **Un humano (el autor) hace 1.961 ± 277** en las mismas condiciones. Copiar sus teclas (behavior cloning)
-  no basta: el clon se queda en 731. La siguiente tanda mete esas partidas dentro del propio DQN.
+## Resultado final
 
-## Montaje
+**72.736 ± 3.358 puntos** de media (± error estándar) en **100 partidas nuevas**, que no se usaron para elegir el
+modelo. Mediana: 76.952.
+
+- Modelo: **píxeles + CNN + learning rate decreciente** (de 1e-4 a 1e-5), **25 millones de pasos**.
+  Es el snapshot de 22 M pasos de la semilla 12 ([`models/best_pixels.pt`](models/best_pixels.pt)).
+- **37 veces la media humana del proyecto** (1.961 ± 277, 12 partidas del autor en las mismas condiciones) y
+  59 veces el mejor agente de RAM (1.239 ± 143).
+- Vídeos del agente: [`videos/`](videos/).
+
+| Etapa | Mejor modelo |
+|---|---|
+| RAM + MLP (5 series de ajustes) | 1.239 ± 143 |
+| Píxeles + CNN (DQN) | ≈ 11.000 |
+| + lr decreciente, 10 M pasos | 41.722 ± 4.762 |
+| + lr decreciente, 25 M pasos | **72.736 ± 3.358** |
+
+Las conclusiones principales son tres. La representación pesa más que el algoritmo: los ajustes sobre la RAM movieron
+la media un 25 %, mientras que los píxeles la multiplicaron por ≈ 6. El learning rate decreciente es el cambio
+decisivo con píxeles. Y para evaluar bien, se reevalúan los snapshots y se separa la selección (30 partidas) de la
+confirmación (100 partidas nuevas).
+
+## Estructura del repositorio
+
+```
+ram/          Fase RAM: agente, red, replay, hiperparámetros, evaluación, tandas de experimentos y vídeos
+pixeles/      Fase píxeles: DQN con CNN (simple y vectorizado), selección final, generalización y vídeo
+humano/       Partidas humanas: grabación, behavior cloning y las demostraciones grabadas (demos/)
+informe/      Informe en LaTeX y PDF, figuras y el script que las genera
+models/       Los mejores modelos confirmados de cada fase
+results/      CSV de las reevaluaciones de snapshots (copiados de runs/) y de la selección final
+videos/       Vídeos del mejor agente de píxeles
+obsoletos/    Scripts sustituidos por otros, conservados como historial (ver su README)
+runs/         (no está en Git) logs, checkpoints, snapshots y evaluaciones que generan los entrenamientos
+```
+
+Todos los scripts se ejecutan **desde la raíz del repositorio**, por ejemplo `python ram/agent.py ...`. Las rutas a
+`runs/`, `models/`, `videos/`, `humano/demos/` y `ram/hyperparameters.yml` se calculan a partir de la ubicación de cada
+script, así que también funcionan desde otra carpeta. Las rutas que se pasan como argumento (p. ej. `--model`) son
+relativas a la carpeta desde la que se ejecuta.
+
+La variable de entorno `DQN_RUNS_DIR` permite usar otra carpeta en lugar de `runs/` (útil para pruebas):
+
+```bash
+DQN_RUNS_DIR=/tmp/prueba python ram/agent.py demonattack_long --train
+```
+
+> `.gitignore` excluye `*.pt` y `*.mp4`. Los modelos de `models/` y los vídeos de `videos/` se añadieron con
+> `git add -f`.
+
+## Instalación
+
+```bash
+conda create -n dql python=3.11
+conda activate dql
+pip install "gymnasium[atari]" torch pyyaml matplotlib pillow "imageio[ffmpeg]" pygame opencv-python
+```
+
+`opencv-python` lo necesita `gym.wrappers.AtariPreprocessing` (`pixeles/pixel_dqn.py`, `generalization.py` y
+`pixel_video.py`). Los entrenamientos con píxeles se hicieron en un entorno `dqlgpu` con la misma lista de paquetes
+y PyTorch con CUDA.
+
+## Qué hace cada script
+
+### `ram/`
+
+| Archivo | Qué hace |
+|---|---|
+| `agent.py` | Entrenamiento y prueba. Incluye el entorno con apilado opcional, ε-greedy, replay, DQN / Double DQN, red objetivo, pérdida de vida como terminal, evaluación periódica, snapshots, checkpoints y gráfica. También las opciones de las tandas 3–5: 3 acciones, partidas humanas, margen DQfD, arranque desde estados del emulador, castigo por esquinas, clipping, Polyak, n-step, dueling, Munchausen y lr decreciente. |
+| `dqn.py` | La red: MLP de dos capas ocultas (y variante dueling) de la RAM normalizada a un valor Q por acción. |
+| `experience_replay.py` | Replay memory: cola de tamaño fijo con muestreo aleatorio. |
+| `hyperparameters.yml` | Un bloque por experimento: `demonattack_*` (fase 1), `ss4_long_*` (fase 2) y `b2_*` … `b5_*` (tandas 2–5). |
+| `eval_snapshots.py` | Reevalúa snapshots con muchas partidas y semillas fijas. El CSV (`runs/<set>_snapshot_eval_g30.csv`) acumula resultados, y el mejor se copia como `runs/<set>_best_confirmed_g30.pt`. |
+| `compare_groups.py` | Compara grupos de entrenamientos (todas sus semillas) a partir de las reevaluaciones. |
+| `resumen.py` | Tabla con el estado de cada entrenamiento en curso (episodio, media, mejor evaluación, velocidad, % en la pared). |
+| `make_batch2.py` … `make_batch5.py` | Generan los bloques de las tandas 2 a 5 en `hyperparameters.yml`. Se ejecutan una sola vez. |
+| `run_long.sh` | Lanza en tmux los entrenamientos largos de la fase 2. |
+| `make_video.py` | MP4 de progreso, con una partida por snapshot. |
+| `test_env.py` | Comprobación rápida del entorno con acciones aleatorias (abre una ventana). |
+
+### `pixeles/`
+
+| Archivo | Qué hace |
+|---|---|
+| `pixel_dqn.py` | DQN con píxeles (CNN de Mnih et al., 84×84 en gris, 4 imágenes) con un solo entorno. Subcomandos `train`, `eval` y `watch`. Los entrenamientos `px_*` (P1). |
+| `pixel_vec.py` | El mismo DQN con varios entornos en paralelo (`AtariVectorEnv`) para aprovechar la GPU. Subcomandos `train` y `eval`; opción `--lr-end` para el lr decreciente. Los entrenamientos `pv_*` (P2) y `p3_*` (P3). |
+| `launch_p3.sh` | Lanza en tmux P3: lr decreciente, 4 semillas (11–14), 25 M pasos, cada una con su evaluación automática al terminar. |
+| `final_select.py` | Selección final en dos pasos: los mejores snapshots según 30 partidas, reevaluados con 100 partidas nuevas. Escribe `runs/final_selection.csv` y copia el ganador en `models/best_pixels.pt`. |
+| `check_lengths.py` | Cuenta cuántas partidas terminan por el límite de tiempo de 27.000 pasos y no porque el agente pierda. |
+| `generalization.py` | Evalúa el mejor modelo en otras dificultades y modos del juego, sin reentrenar. |
+| `pixel_video.py` | Vídeo de una partida (o de un tramo) del agente de píxeles; por defecto, `models/best_pixels.pt`. |
+
+### `humano/`
+
+| Archivo | Qué hace |
+|---|---|
+| `record_human.py` | Jugar con el teclado y grabar demostraciones en `humano/demos/`: RAM, acciones y estados del emulador (dentro del `.npz`). Opción de vidas infinitas. |
+| `train_bc.py` | Behavior cloning: la red de `ram/dqn.py` entrenada para imitar las partidas humanas. |
+| `play_clone.py` | Ver o evaluar un clon cambiando cómo elige la acción (`--sample`, `--stay-bias`). |
+| `demos/` | Las partidas humanas grabadas: 12 partidas normales y una sesión con vidas infinitas (~49.000 pasos). |
+
+### `informe/`
+
+| Archivo | Qué hace |
+|---|---|
+| `informe_dqn_demon_attack.tex` / `.pdf` | El informe. |
+| `figuras.py` | Genera `informe/figuras/*.pdf` a partir de `results/`: `python informe/figuras.py`. |
+
+## Cómo reproducir cada fase
+
+Los resultados de cada entrenamiento (log, gráfica, checkpoint, snapshots y evaluaciones) se guardan en `runs/`.
+Los CSV de evaluación que se citan aquí están copiados en `results/`.
+
+### Fase 1: experimentos RAM en el Mac
+
+```bash
+python ram/agent.py demonattack_stable_stack4 --train        # nombre = bloque de ram/hyperparameters.yml
+python ram/eval_snapshots.py demonattack_stack4 --every 50 --games 20
+python ram/agent.py demonattack_stack4 --model models/demonattack_stack4_best_confirmed.pt   # verlo jugar
+python ram/make_video.py demonattack_stack4 --every 200 --max-steps 1500
+```
+
+### Fase 2: entrenamientos largos con varias semillas
+
+```bash
+bash ram/run_long.sh                 # sesión tmux "dqn" con ss4_long_s1..s4, lr5e5 y ddqn_s1
+tmux attach -t dqn                   # Ctrl+b n: siguiente ventana; Ctrl+b d: salir sin pararlos
+python ram/resumen.py                # una fila por entrenamiento
+python ram/eval_snapshots.py ss4_long_s3 --every 100
+```
+
+`run_long.sh` fija `OMP_NUM_THREADS=1` y `MKL_NUM_THREADS=1`, y los bloques usan `torch_threads: 1`, para que los
+procesos no compitan por los núcleos. Cada uno ocupa ~1,5 GB de RAM con una replay de 500.000.
+
+### Tandas 2 a 5 (RAM)
+
+Los bloques ya están en `ram/hyperparameters.yml`. Los `make_batch*.py` solo hacen falta para regenerarlos en un YAML
+nuevo (se niegan a ejecutarse si los bloques ya existen). Cada entrenamiento se lanza igual que en la fase 2, y los
+grupos se comparan con `compare_groups.py`:
+
+```bash
+python ram/agent.py b4_mdqn_s1 --train
+python ram/eval_snapshots.py b4_mdqn_s1 --every 200
+python ram/compare_groups.py --groups ss4_long b4_clip b4_tau b4_n3 b4_duel b4_mdqn b4_lrdec
+python ram/compare_groups.py --groups ss4_long b4_mdqn b4_lrdec b5_mdqn_lrdec --seeds s1 s2 s3 s4 s5 s6
+```
+
+### Partidas humanas
+
+```bash
+python humano/record_human.py                     # partidas normales
+python humano/record_human.py --infinite-lives    # para llegar a oleadas avanzadas
+python humano/train_bc.py --fire-always --out models/bc_fire.pt
+python humano/play_clone.py models/bc_fire.pt --sample --games 30
+```
+
+### Fase píxeles (P1, P2, P3) y modelo final
+
+```bash
+# P1: un solo entorno (px_*): DQN y Munchausen, 2 semillas
+python pixeles/pixel_dqn.py train px_dqn_s1 --seed 1
+python pixeles/pixel_dqn.py train px_mdqn_s1 --seed 1 --munchausen
+
+# P2: entornos en paralelo (pv_*): DQN y lr decreciente, 10 M pasos
+python pixeles/pixel_vec.py train pv_dqn_s3 --seed 3
+python pixeles/pixel_vec.py train pv_lrd_s1 --seed 1 --lr-end 1e-5
+
+# P3: lr decreciente, 25 M pasos, semillas 11–14 (en tmux, con evaluación automática)
+bash pixeles/launch_p3.sh
+
+# Reevaluar los snapshots de cada entrenamiento (30 partidas)
+python pixeles/pixel_vec.py eval p3_lrd_s12 --games 30
+
+# Selección final: top 5 según las 30 partidas, confirmados con 100 partidas nuevas -> models/best_pixels.pt
+python pixeles/final_select.py --top 5 --games 100
+
+# Análisis y vídeo
+python pixeles/check_lengths.py models/best_pixels.pt --games 30
+python pixeles/generalization.py --model models/best_pixels.pt
+python pixeles/pixel_video.py --start 9000 --seconds 60
+```
+
+La configuración exacta de cada entrenamiento con píxeles queda guardada en `runs/<nombre>_config.json`.
+
+### Figuras del informe
+
+```bash
+python informe/figuras.py           # lee results/ y escribe informe/figuras/
+```
+
+## Detalle de la fase RAM
+
+### Montaje
 
 | Elemento | Valor |
 |---|---|
@@ -32,18 +217,14 @@ herramientas para aprender de partidas humanas.
 | Red objetivo | copia de la red de política cada 1.000 pasos (10.000 desde los experimentos `stable`) |
 | Pérdida | MSE (Huber desde los experimentos `stable`) |
 
-El objetivo de aprendizaje es el habitual de DQN: `y = r + γ · (1 − terminal) · max_a' Q_objetivo(s', a')`.
+Hardware: un **MacBook Air M2** (solo CPU, ~2.500 pasos/s) para la fase 1 y las partidas humanas, y una estación
+**Ubuntu** (Xeon E5-2697A v4, 16 núcleos, 64 GB, RTX 5060) para las tandas 2–5 en CPU (hasta 15 en paralelo) y para
+todo lo de píxeles en GPU.
 
-Hardware:
+### Fase 1: experimentos en el Mac
 
-- **MacBook Air M2**, solo CPU, a unos 2.500 pasos por segundo: experimentos iniciales.
-- **Ubuntu con un Xeon E5-2697A v4** (16 núcleos, 64 GB): entrenamientos largos y tandas en paralelo, hasta 15
-  a la vez, a unos 170–350 pasos por segundo cada uno.
-
-## Fase 1: experimentos en el Mac
-
-Media de la puntuación por episodio (sin recortar) durante el entrenamiento, ± error estándar.
-Una semilla por experimento.
+Media de la puntuación por episodio (sin recortar) durante el entrenamiento, ± error estándar. Una semilla por
+experimento.
 
 | Experimento | Cambio | Media ep. 500–1000 | Media ep. 1000–1500 |
 |---|---|---|---|
@@ -53,23 +234,13 @@ Una semilla por experimento.
 | `stable` | perder vida = terminal, Huber, red objetivo cada 10.000 pasos | 312 ± 12 | 341 ± 13 |
 | `stable_stack4` | `stable` + 4 estados (solo 1.000 episodios) | 358 ± 14 | — |
 
-Cada experimento corresponde a un bloque de `hyperparameters.yml` con el prefijo `demonattack_`
-(p. ej. `demonattack_stable`). `long` se configuró para 5.000 episodios y se paró a mano en el 3.935.
-
-Al reevaluar los snapshots con ε = 0,05 (20 partidas cada uno), `stable_stack4` promedia ~398 puntos en los
-episodios 500–1000, frente a ~266 de `stable`. El mejor agente de esta fase es el snapshot del episodio 400
-de `stack4`: **1.218 ± 80** en 30 partidas con ε = 0
+Cada experimento corresponde a un bloque de `ram/hyperparameters.yml` con el prefijo `demonattack_`. El mejor agente
+de esta fase es el snapshot del episodio 400 de `stack4`: **1.218 ± 80** en 30 partidas con ε = 0
 ([`models/demonattack_stack4_best_confirmed.pt`](models/demonattack_stack4_best_confirmed.pt)).
 
-> El ~266 de `stable` sale de la salida de terminal de esa evaluación, no de un CSV: el CSV se sobrescribió
-> después con otra evaluación. Por eso `eval_snapshots.py` incluye ahora ε y el número de partidas en el
-> nombre del archivo, y acumula resultados en lugar de sobrescribirlos.
+### Fase 2: entrenamientos largos con varias semillas
 
-## Fase 2: entrenamientos largos con varias semillas (Ubuntu)
-
-Configuración `stable_stack4` (perder vida = terminal, Huber, red objetivo cada 10.000 pasos, 4 estados),
-replay de 500.000 y 10.000 episodios previstos, en 6 entrenamientos paralelos (`run_long.sh`).
-
+Configuración `stable_stack4`, replay de 500.000 y 10.000 episodios previstos, en 6 entrenamientos paralelos.
 Mejor snapshot confirmado de cada uno (30 partidas, mismas semillas, ε = 0; media ± error estándar):
 
 | Entrenamiento | Mejor snapshot | Media | Peor / mejor partida |
@@ -81,172 +252,65 @@ Mejor snapshot confirmado de cada uno (30 partidas, mismas semillas, ε = 0; med
 | `ss4_long_s1` | ep 1.400 | 788 ± 97 | 120 / 2.020 |
 | `ss4_long_ddqn_s1` (Double DQN) | ep 700 | 737 ± 70 | 70 / 1.660 |
 
-Conclusiones:
-
 - **Es repetible:** las 4 semillas de la misma configuración producen modelos de 790–1.240.
 - **Los picos son estrechos:** el snapshot anterior y el posterior al mejor rinden mucho menos
-  (s4: 215 → **1.032** → 231; s2: 303 → **1.199** → 548). La media de entrenamiento se queda plana
-  (~320–420) desde el episodio ~1.500.
-- **Las evaluaciones de 10 partidas engañan** en ambos sentidos (lr5e5 ep 7.200: 1.134 en la evaluación corta,
-  843 al confirmar con 30). Solo cuentan las de 30 partidas.
-- **Double DQN** vuelve a quedar último: descartado, y su entrenamiento se paró en el episodio 4.426.
+  (s4: 215 → **1.032** → 231). Por eso el modelo se elige reevaluando snapshots, nunca el último.
 - A veces el agente **se esconde en una esquina**: sobrevive hasta el límite de 27.000 pasos disparando hacia
   arriba y hace unos 70 puntos.
 
-## Fase 3: ¿qué estabiliza? (tanda 2, en curso)
+### Tandas 2 a 5
 
-10 entrenamientos de 3.000 episodios sobre la configuración anterior, cambiando una sola cosa (bloques `b2_*`,
-generados con `make_batch2.py`):
-
-| Grupo | Cambio | Semillas |
+| Tanda | Qué se probó | Resultado |
 |---|---|---|
-| `b2_lr5e5` | lr 5e-5 | 2, 3 (+ `ss4_long_lr5e5`) |
-| `b2_lr25e6` | lr 2,5e-5 | 1, 2, 3 |
-| `b2_pen` | `life_loss: terminal_penalty` (−1 al perder vida) | 1, 2, 3 |
-| `b2_sync30k` | red objetivo cada 30.000 pasos | 1, 2 |
+| 2 (`b2_*`) | lr 5e-5 y 2,5e-5, castigo −1 al perder vida, red objetivo cada 30.000 pasos | 1.004 ± 128; ninguno sube el techo |
+| 3 (`b3_*`) | 3 acciones, partidas humanas en el replay, margen DQfD, arranque desde estados humanos, castigo por esquinas | ninguna mejora a la base (media de snapshots 410) |
+| 4 (`b4_*`) | gradient clipping, red objetivo suave, n-step, dueling, Munchausen, lr decreciente | solo Munchausen (+25 %, media 514, ningún snapshot escondido) y lr decreciente (+9 %) |
+| 5 (`b5_*`) | más semillas de Munchausen y lr decreciente, Munchausen + lr decreciente y Munchausen + castigo por esquinas | confirmación de la tanda 4; sus cifras no se recogen en el informe |
 
-Resultado provisional: lr 2,5e-5 tiene la media de entrenamiento más alta en sus 3 semillas, pero también
-colapsa y se esconde a veces. Para comparar la estabilidad se reevalúan **todos** los snapshots (cada 200
-episodios), no solo el mejor.
+Ninguna de las variantes de RAM superó el techo de ≈ 1.250 puntos.
 
-## Fase 4: partidas humanas
+### Partidas humanas y behavior cloning
 
-`record_human.py` permite jugar con el teclado y graba lo mismo que ve el agente (RAM apilada, acción,
-recompensa, vidas perdidas) y, cada 30 pasos, el estado completo del emulador.
+12 partidas del autor: **1.961 ± 277 puntos** (máximo 4.220), en las mismas condiciones que el agente (`v5`, sticky
+actions 0,25). Hay además una sesión con vidas infinitas (18.560 puntos) para llegar a oleadas avanzadas.
 
-- 12 partidas normales: **1.961 ± 277 puntos** (máximo 4.220), en las mismas condiciones que el agente
-  (`v5`, sticky actions 0,25).
-- 1 sesión con **vidas infinitas** (se rellena el byte 114 de la RAM, las vidas de reserva) para llegar a
-  oleadas avanzadas: 18.560 puntos.
-- En total, ~49.000 pasos y 1.334 estados del emulador (705 con más de 1.000 puntos).
-
-### Behavior cloning (`train_bc.py`)
-
-La misma red entrenada como clasificador (estado → mi acción), evaluada con 30 partidas:
-
-| Versión | Media | Qué hace |
+| Clon (`humano/train_bc.py`) | Media (30 partidas) | Qué hace |
 |---|---|---|
 | Clases balanceadas | 0 | Se va a la esquina y no dispara nunca |
 | Sin balancear | 184 ± 57 | Nivel aleatorio |
 | Disparo siempre activo (`--fire-always`) | 731 ± 98 | Dispara quieto, casi no esquiva |
-| + retraso de reacción de 3 pasos (`--lag 3`) | 463 ± 56 | Peor |
 
-Referencia: "disparar siempre sin moverse" hace ~480. El clon copia las teclas pero no ve las consecuencias,
-así que no aprende cuándo apartarse. Las partidas humanas aportan más como experiencia para el DQN.
+El clon copia las teclas pero no ve sus consecuencias, así que no aprende cuándo apartarse.
 
-## Fase 5: DQN con partidas humanas (tanda 3, preparada)
+## Detalle de la fase píxeles
 
-`make_batch3.py` genera 4 grupos de 3 semillas (3.000 episodios) sobre la mejor configuración de la tanda 2:
+Mismas condiciones de juego. Entrada: 4 imágenes de 84×84 en gris. Red: la CNN de Mnih et al. (3 convoluciones + 512).
+Valores: medias de 30 partidas, en miles de puntos.
 
-| Grupo | Qué añade |
-|---|---|
-| `b3_a3` | Solo 3 acciones (FIRE, RIGHTFIRE, LEFTFIRE): el disparo siempre está activo |
-| `b3_demo` | `b3_a3` + el 25 % de cada mini-batch sale de las partidas humanas (se quedan siempre en memoria) |
-| `b3_dqfd` | `b3_demo` + pérdida de margen de DQfD (Hester et al., 2018) |
-| `b3_start` | `b3_demo` + el 30 % de los episodios empieza en un estado humano con ≥ 1.000 puntos |
+| Grupo | Semillas | Media de snapshots (≥ 2 M) | Mejor snapshot por semilla |
+|---|---|---|---|
+| DQN | 4 | 7,4 | 11,2 / 10,5 / 9,6 / 9,1 |
+| Munchausen | 2 | 7,0 | 9,5 / 11,4 |
+| lr decreciente, 10 M | 3 | 16,9 | 53,3 / 41,8 / 34,2 |
+| lr decreciente, 25 M | 4 | 25,8 | 46,4 / 71,9 / 63,5 / 58,9 |
 
-La red parte de cero (no del clon). La comparación sin partidas humanas son las semillas 1–3 de la fase 2.
-
-## Cómo reproducir
-
-```bash
-conda create -n dql python=3.11
-conda activate dql
-pip install "gymnasium[atari]" torch pyyaml matplotlib pillow "imageio[ffmpeg]" pygame
-```
-
-Todos los comandos se ejecutan desde la carpeta del proyecto. Los resultados (logs, gráficas, checkpoints,
-snapshots y vídeos) se guardan en `runs/`, que no está en el repositorio.
-
-```bash
-# Entrenar un experimento (nombre = bloque de hyperparameters.yml)
-python agent.py demonattack_stable_stack4 --train
-
-# Ver jugar a un agente (ventana, ε = 0, hasta Ctrl+C)
-python agent.py ss4_long_s3 --model models/ss4_long_s3_ep1100.pt
-
-# Reevaluar snapshots (30 partidas, ε = 0); el CSV acumula lo ya evaluado
-python eval_snapshots.py ss4_long_s2 --episodes 4800 4900 5000
-python eval_snapshots.py b2_lr25e6_s2 --every 200
-
-# Resumen de todos los entrenamientos en curso
-python resumen.py                    # runs/ss4_long_*.log
-python resumen.py "runs/b2_*.log"
-
-# Vídeos: progreso (una partida por snapshot) o una partida completa elegida entre varias
-python make_video.py demonattack_stack4 --every 200 --max-steps 1500
-python best_game_video.py ss4_long_s3 models/ss4_long_s3_ep1100.pt --fps 30
-
-# Partidas humanas y clon
-python record_human.py                     # partidas normales
-python record_human.py --infinite-lives    # para llegar a oleadas avanzadas
-python train_bc.py --fire-always --out models/bc_fire.pt
-python play_clone.py models/bc_fire.pt --sample --games 30
-```
-
-### Entrenamientos en paralelo
-
-`run_long.sh` lanza en una sesión de tmux llamada `dqn` una ventana por entrenamiento. Siguen corriendo aunque
-se cierre la conexión remota. Fija `OMP_NUM_THREADS=1` y `MKL_NUM_THREADS=1` y usa `torch_threads: 1`, para que
-los procesos no compitan por los núcleos; cada uno ocupa ~1,5 GB de RAM con una replay de 500.000.
-
-```bash
-bash run_long.sh
-tmux attach -t dqn                  # Ctrl+b n: siguiente ventana; Ctrl+b d: salir sin pararlos
-python resumen.py                   # una fila por entrenamiento
-```
-
-Las tandas 2 y 3 se generan con `make_batch2.py` / `make_batch3.py` (ejecutar una sola vez: añaden bloques a
-`hyperparameters.yml`) y se lanzan con un bucle de `tmux new-window` igual que el de `run_long.sh`.
-
-### Claves de configuración opcionales
-
-| Clave | Por defecto | Qué hace |
-|---|---|---|
-| `seed` | ninguna (aleatoria) | Fija las semillas de `random`, NumPy, PyTorch y el entorno. |
-| `snapshot_every` | 50 | Cada cuántos episodios se guarda un snapshot en `runs/<set>_snapshots/`. |
-| `torch_threads` | lo que decida PyTorch | Hilos de PyTorch. Con 1, varios entrenamientos en paralelo no se pisan. |
-| `frame_stack`, `double_dqn`, `life_loss`, `loss`, `eval_every`, `eval_episodes`, `resume_from` | — | Apilado de estados, Double DQN, pérdida de vida, pérdida, evaluación periódica y reanudar desde un checkpoint. |
-| `action_set` | todas (6) | Acciones permitidas, p. ej. `[1, 4, 5]` = FIRE, RIGHTFIRE, LEFTFIRE. |
-| `demo_glob`, `demo_ratio` | —, 0,25 | Partidas humanas (`demos/*.npz`) y fracción de cada mini-batch que sale de ellas. |
-| `demo_margin` | 0 | Peso de la pérdida de margen de DQfD (0 = sin imitación). |
-| `demo_start_prob`, `demo_start_min_score` | 0, 0 | Probabilidad de empezar un episodio en un estado humano grabado, y puntos mínimos de ese estado. |
-| `init_model` | — | `.pt` con el que inicializar la red. |
-
-## Archivos
-
-| Archivo | Qué hace |
-|---|---|
-| `agent.py` | Entrenamiento y prueba: entorno con apilado opcional, ε-greedy, replay, DQN / Double DQN, red objetivo, pérdida de vida como terminal, evaluación periódica, snapshots, checkpoints, gráfica; y las opciones de la fase 5 (3 acciones, partidas humanas, margen DQfD, arranque desde estados del emulador). |
-| `dqn.py` | La red: MLP de dos capas ocultas de la RAM normalizada a un valor Q por acción. |
-| `experience_replay.py` | Replay memory: cola de tamaño fijo con muestreo aleatorio. |
-| `hyperparameters.yml` | Un bloque por experimento: `demonattack_*` (fase 1), `ss4_long_*` (fase 2), `b2_*` (tanda 2), y los `b3_*` cuando se genere la tanda 3. |
-| `eval_snapshots.py` | Reevalúa snapshots con muchas partidas y semillas fijas; el CSV acumula resultados y copia el mejor como `runs/<set>_best_confirmed_g30.pt`. |
-| `resumen.py` | Tabla con el estado de cada entrenamiento (episodio, media, mejor evaluación, velocidad). |
-| `run_long.sh` | Lanza en tmux los entrenamientos largos de la fase 2. |
-| `make_batch2.py`, `make_batch3.py` | Generan los bloques de las tandas 2 y 3. |
-| `make_video.py` | MP4 con una partida por snapshot. |
-| `best_game_video.py` | MP4 de una partida completa, elegida entre varias semillas descartando las que se esconden. |
-| `record_human.py` | Jugar con el teclado y grabar demostraciones (RAM, acciones, estados del emulador; opción de vidas infinitas). |
-| `train_bc.py`, `play_clone.py` | Behavior cloning sobre las partidas humanas y evaluación del clon. |
-| `test_env.py` | Comprobación rápida del entorno con acciones aleatorias. |
-| `demos/` | Partidas humanas grabadas (~49.000 pasos). |
-| `models/` | Los mejores agentes confirmados de cada fase. |
-| `results/` | CSV de las reevaluaciones de snapshots de la fase 2. |
+Selección final (`pixeles/final_select.py`): los 5 mejores snapshots según 30 partidas, reevaluados con 100
+partidas nuevas. El ganador mantiene su resultado (71.928 → **72.736**), mientras que otros bajan (semilla 13:
+63.479 → 53.895). Ese es el efecto que corrige separar la selección de la confirmación. La tabla completa está en
+[`results/final_selection.csv`](results/final_selection.csv).
 
 ## Limitaciones
 
-- **Pocas semillas:** 4 en la configuración principal y 1–3 en las variantes; las diferencias de menos de
-  ~150 puntos entre modelos están dentro del error.
-- **Evaluación:** 30 partidas por snapshot; Demon Attack tiene mucha varianza entre partidas. La media humana
-  sale de 12 partidas de una sola persona.
-- **Entrenamientos cortos frente al paper:** unos 10–12 millones de pasos en los largos (hacia el
-  episodio 6.000), frente a 50 millones en el paper de DQN.
-- **No es comparable punto por punto con el paper:** aquí la entrada es la RAM y no los píxeles, y `v5` usa la
-  configuración por defecto de ALE en Gymnasium (sticky actions), distinta de la del paper.
+- Pocas semillas por configuración (2–4); las diferencias de menos de ≈ 15 % no son concluyentes.
+- 25 M pasos frente a los 50 M del paper de DQN. La comparación con sus cifras es solo orientativa: su protocolo no
+  usa sticky actions y evalúa con ε = 0,05.
+- La referencia humana es una sola persona, en 12 partidas.
+- El límite de 30 minutos corta el 30 % de las partidas del mejor modelo, así que su media es una cota inferior.
 
 ## Fuentes
 
 - Guía *"DQN PyTorch Beginners Tutorial: Flappy Bird"*, base de la estructura del código.
 - Mnih, V. et al. (2015). *Human-level control through deep reinforcement learning*. Nature, 518, 529–533.
+- Machado, M. C. et al. (2018). *Revisiting the Arcade Learning Environment*. JAIR, 61, 523–562.
+- Vieillard, N., Pietquin, O. y Geist, M. (2020). *Munchausen reinforcement learning*. NeurIPS.
 - Hester, T. et al. (2018). *Deep Q-learning from Demonstrations*. AAAI.
