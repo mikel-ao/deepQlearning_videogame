@@ -11,8 +11,8 @@ AVISO: en ale-py 0.12 los modos 3, 5 y 7 de Demon Attack no arrancan (game over 
 Si se piden otros modos, el script detecta que no arrancan y lo indica en lugar de dar un 0 engañoso.
 
 Uso (entorno dqlgpu):
-    python generalization.py                         # elige solo el mejor snapshot evaluado de runs/p*_snapshot_eval_g30.csv
-    python generalization.py --model runs/pv_lrd_s2_snapshots/step_10000000.pt --games 30
+    python pixeles/generalization.py                         # elige solo el mejor snapshot evaluado de runs/p*_snapshot_eval_g30.csv
+    python pixeles/generalization.py --model runs/pv_lrd_s2_snapshots/step_10000000.pt --games 30
 Resultados: runs/generalization_<modelo>.csv
 """
 import argparse
@@ -26,19 +26,19 @@ import gymnasium as gym
 import numpy as np
 import torch
 
-from pixel_vec import NatureCNN
+from pixel_vec import RUNS, NatureCNN
 
 gym.register_envs(ale_py)
 
 
 def best_model():
     best = (-1, None, None)
-    for path in glob.glob(os.path.join("runs", "p*_snapshot_eval_g30.csv")):
+    for path in glob.glob(os.path.join(RUNS, "p*_snapshot_eval_g30.csv")):
         name = os.path.basename(path)[: -len("_snapshot_eval_g30.csv")]
         with open(path) as f:
             for r in csv.DictReader(f):
                 m = float(r["media"])
-                snap = os.path.join("runs", f"{name}_snapshots", f"step_{int(r['episodio']) * 1000:08d}.pt")
+                snap = os.path.join(RUNS, f"{name}_snapshots", f"step_{int(r['episodio']) * 1000:08d}.pt")
                 if m > best[0] and os.path.exists(snap):
                     best = (m, snap, name)
     return best
@@ -93,7 +93,7 @@ def main():
 
     tag = os.path.splitext(os.path.basename(a.model))[0]
     run = os.path.basename(os.path.dirname(a.model)).replace("_snapshots", "")
-    out = os.path.join("runs", f"generalization_{run}_{tag}.csv")
+    out = os.path.join(RUNS, f"generalization_{run}_{tag}.csv")
     with open(out, "w", newline="") as f:
         csv.writer(f).writerow(["modo", "dificultad", "media", "ee", "mediana", "min", "max", "partidas"])
     print(f"{'modo':>4} {'dif':>3} {'media':>9} {'± EE':>7} {'mediana':>8} {'min':>7} {'max':>7}   t")

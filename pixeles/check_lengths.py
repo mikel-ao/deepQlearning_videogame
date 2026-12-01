@@ -2,7 +2,7 @@
 ¿Las partidas acaban porque el agente pierde, o porque llegan al límite de tiempo de 27.000 pasos (~30 min de juego)?
 
 Uso (entorno dqlgpu):
-    python check_lengths.py runs/pv_lrd_s2_snapshots/step_10000000.pt --games 30
+    python pixeles/check_lengths.py runs/pv_lrd_s2_snapshots/step_10000000.pt --games 30
 """
 import argparse
 

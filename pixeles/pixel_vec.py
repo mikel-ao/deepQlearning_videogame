@@ -9,11 +9,11 @@ Respecto a pixel_dqn.py:
   - Evaluación en paralelo: las 30 partidas de un snapshot a la vez.
 
 Uso (entorno dqlgpu):
-    python pixel_vec.py train pv_dqn_s1 --seed 1
-    python pixel_vec.py train pv_mdqn_s1 --seed 1 --munchausen
-    python pixel_vec.py train pv_lrd_s1 --seed 1 --lr-end 1e-5
-    python pixel_vec.py eval pv_dqn_s1 --games 30          # sirve también para los px_* de pixel_dqn.py
-    python pixel_dqn.py watch runs/pv_dqn_s1_snapshots/step_02000000.pt   # verlo jugar (mismo preprocesado)
+    python pixeles/pixel_vec.py train pv_dqn_s1 --seed 1
+    python pixeles/pixel_vec.py train pv_mdqn_s1 --seed 1 --munchausen
+    python pixeles/pixel_vec.py train pv_lrd_s1 --seed 1 --lr-end 1e-5
+    python pixeles/pixel_vec.py eval pv_dqn_s1 --games 30          # sirve también para los px_* de pixel_dqn.py
+    python pixeles/pixel_dqn.py watch runs/pv_dqn_s1_snapshots/step_02000000.pt   # verlo jugar (mismo preprocesado)
 """
 import argparse
 import csv
@@ -29,7 +29,8 @@ import torch
 from ale_py import AtariVectorEnv
 from torch import nn
 
-RUNS = "runs"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del repo
+RUNS = os.environ.get("DQN_RUNS_DIR", os.path.join(ROOT, "runs"))      # DQN_RUNS_DIR: otra carpeta (pruebas)
 
 
 def make_vec(n, threads=4):

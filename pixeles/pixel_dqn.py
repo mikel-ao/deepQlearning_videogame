@@ -7,13 +7,13 @@ Se mantiene lo que funcionó con la RAM: perder vida = terminal para el aprendiz
 Huber, sticky actions de v5, y opcionalmente Munchausen y lr decreciente.
 
 Uso (entorno con GPU, desde la carpeta del repo):
-    python pixel_dqn.py train px_dqn_s1 --seed 1
-    python pixel_dqn.py train px_mdqn_s1 --seed 1 --munchausen
-    python pixel_dqn.py eval px_mdqn_s1 --games 30                      # reevaluar todos los snapshots
-    python pixel_dqn.py watch runs/px_mdqn_s1_snapshots/step_02000000.pt  # verlo jugar (ventana)
+    python pixeles/pixel_dqn.py train px_dqn_s1 --seed 1
+    python pixeles/pixel_dqn.py train px_mdqn_s1 --seed 1 --munchausen
+    python pixeles/pixel_dqn.py eval px_mdqn_s1 --games 30                      # reevaluar todos los snapshots
+    python pixeles/pixel_dqn.py watch runs/px_mdqn_s1_snapshots/step_02000000.pt  # verlo jugar (ventana)
 
 El log tiene el mismo formato que agent.py, así que funciona con resumen.py:
-    python resumen.py "runs/px_*.log"
+    python ram/resumen.py "runs/px_*.log"
 """
 import argparse
 import csv
@@ -32,7 +32,8 @@ import torch
 from torch import nn
 
 gym.register_envs(ale_py)
-RUNS = "runs"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del repo
+RUNS = os.environ.get("DQN_RUNS_DIR", os.path.join(ROOT, "runs"))      # DQN_RUNS_DIR: otra carpeta (pruebas)
 PLAYER_X_RAM, WALL_VALUES = 22, (17, 200)
 
 

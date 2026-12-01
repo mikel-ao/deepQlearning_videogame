@@ -7,10 +7,10 @@ Una partida buena dura ~30 minutos de juego, demasiado para redes sociales. Por 
   --speed   velocidad respecto al juego real (el agente decide 15 veces por segundo)
 
 Ejemplos (entorno dqlgpu):
-    python pixel_video.py                                    # primeros 60 s de vídeo a velocidad x2
-    python pixel_video.py --start 9000 --seconds 60          # tramo de oleadas avanzadas (~10 min de partida)
-    python pixel_video.py --full --speed 8                   # partida entera, x8
-    python pixel_video.py --model runs/pv_lrd_s2_snapshots/step_10000000.pt --title "DQN píxeles · 10M pasos"
+    python pixeles/pixel_video.py                                    # primeros 60 s de vídeo a velocidad x2
+    python pixeles/pixel_video.py --start 9000 --seconds 60          # tramo de oleadas avanzadas (~10 min de partida)
+    python pixeles/pixel_video.py --full --speed 8                   # partida entera, x8
+    python pixeles/pixel_video.py --model runs/pv_lrd_s2_snapshots/step_10000000.pt --title "DQN píxeles · 10M pasos"
 Salida: videos/pixeles_<seed>_<start>.mp4 (o --out)
 """
 import argparse
@@ -22,7 +22,7 @@ import torch
 from PIL import Image, ImageDraw, ImageFont
 
 from pixel_dqn import make_env
-from pixel_vec import NatureCNN
+from pixel_vec import ROOT, NatureCNN
 
 SCALE, BAR = 4, 56
 
@@ -52,7 +52,7 @@ def overlay(frame, title, score, speed, f_big, f_small):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default="models/best_pixels.pt")
+    p.add_argument("--model", default=os.path.join(ROOT, "models", "best_pixels.pt"))
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--start", type=int, default=0, help="pasos de juego antes de empezar a grabar")
     p.add_argument("--seconds", type=float, default=60)
@@ -70,8 +70,8 @@ def main():
     every = max(1, round(15 * a.speed / fps))       # cuántos pasos de juego por fotograma de vídeo
     n_frames = None if a.full else int(a.seconds * fps)
     start = 0 if a.full else a.start
-    os.makedirs("videos", exist_ok=True)
-    out = a.out or os.path.join("videos", f"pixeles_s{a.seed}_{'completa' if a.full else start}.mp4")
+    os.makedirs(os.path.join(ROOT, "videos"), exist_ok=True)
+    out = a.out or os.path.join(ROOT, "videos", f"pixeles_s{a.seed}_{'completa' if a.full else start}.mp4")
 
     env = make_env(render_mode="rgb_array")
     s, _ = env.reset(seed=a.seed)
