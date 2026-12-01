@@ -10,6 +10,8 @@ Ejecutar UNA vez (añade bloques a hyperparameters.yml).
 Las semillas nuevas de b4_* copian el bloque de la tanda 4 cambiando solo la semilla, así que
 compare_groups.py las junta con las anteriores (usar --seeds s1 s2 s3 s4 s5 s6).
 """
+import os
+
 import yaml
 
 
@@ -19,7 +21,7 @@ class NoAlias(yaml.SafeDumper):
         return True
 
 
-FILE = "hyperparameters.yml"
+FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hyperparameters.yml")
 d = yaml.safe_load(open(FILE))
 mdqn, lrdec = dict(d["b4_mdqn_s1"]), dict(d["b4_lrdec_s1"])
 

@@ -2,11 +2,11 @@
 Vídeo de progreso: una partida por snapshot, con el episodio y la puntuación encima.
 
 Uso (desde la carpeta del proyecto, con el entorno dql activado):
-    python make_video.py demonattack_long                 # todos los snapshots que haya
-    python make_video.py demonattack_long --n 10          # 10 snapshots repartidos
-    python make_video.py demonattack_long --every 200     # episodios 200, 400, 600...
-    python make_video.py demonattack_long --max-steps 600 --fps 60
-    python make_video.py demonattack_long demonattack_long2 --n 10   # junta las dos ejecuciones
+    python ram/make_video.py demonattack_long                 # todos los snapshots que haya
+    python ram/make_video.py demonattack_long --n 10          # 10 snapshots repartidos
+    python ram/make_video.py demonattack_long --every 200     # episodios 200, 400, 600...
+    python ram/make_video.py demonattack_long --max-steps 600 --fps 60
+    python ram/make_video.py demonattack_long demonattack_long2 --n 10   # junta las dos ejecuciones
 
 Necesita:  pip install "imageio[ffmpeg]"
 Se puede ejecutar mientras el entrenamiento sigue en marcha (usa los snapshots ya guardados).
@@ -24,7 +24,7 @@ import torch
 import yaml
 from PIL import Image, ImageDraw, ImageFont
 
-from agent import make_env
+from agent import HP_FILE, RUNS_DIR, make_env
 from dqn import build_dqn
 
 gym.register_envs(ale_py)
@@ -97,12 +97,12 @@ def main():
     p.add_argument("--out", default=None, help="ruta del MP4 (por defecto runs/<set>_progreso.mp4)")
     args = p.parse_args()
 
-    with open("hyperparameters.yml") as f:
+    with open(HP_FILE) as f:
         hp = yaml.safe_load(f)[args.hyperparameters[0]]        # misma arquitectura en todos
 
     snaps = []
     for name in args.hyperparameters:
-        snaps += glob.glob(os.path.join("runs", f"{name}_snapshots", "ep_*.pt"))
+        snaps += glob.glob(os.path.join(RUNS_DIR, f"{name}_snapshots", "ep_*.pt"))
     if not snaps:
         raise SystemExit("No hay snapshots todavía. Se guarda uno cada 50 episodios.")
     snaps = sorted(snaps, key=lambda s: int(re.search(r"ep_(\d+)", s).group(1)))
@@ -110,7 +110,7 @@ def main():
         snaps = [s for s in snaps if int(re.search(r"ep_(\d+)", s).group(1)) % args.every == 0]
     snaps = pick_evenly(snaps, args.n)
 
-    out = args.out or os.path.join("runs", f"{args.hyperparameters[-1]}_progreso.mp4")
+    out = args.out or os.path.join(RUNS_DIR, f"{args.hyperparameters[-1]}_progreso.mp4")
     font = load_font(22)
     print(f"{len(snaps)} snapshots -> {out}")
 

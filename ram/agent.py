@@ -1,8 +1,8 @@
 """
 DQN sobre Demon Attack (RAM, 128 bytes) siguiendo la guía de Flappy Bird.
 
-Entrenar:            python agent.py demonattack_long --train
-Ver jugar (prueba):  python agent.py demonattack_long
+Entrenar:            python ram/agent.py demonattack_long --train
+Ver jugar (prueba):  python ram/agent.py demonattack_long
 """
 import argparse
 import collections
@@ -30,12 +30,19 @@ import matplotlib.pyplot as plt
 
 gym.register_envs(ale_py)
 
-RUNS_DIR = "runs"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del repo
+HP_FILE = os.path.join(ROOT, "ram", "hyperparameters.yml")
+RUNS_DIR = os.environ.get("DQN_RUNS_DIR", os.path.join(ROOT, "runs"))  # DQN_RUNS_DIR: otra carpeta (pruebas)
 os.makedirs(RUNS_DIR, exist_ok=True)
 PLOT_EVERY_SECONDS = 60
 CHECKPOINT_EVERY_EPISODES = 50
 SNAPSHOT_EVERY_EPISODES = 50       # un modelo guardado cada 50 episodios para el vídeo
 AVG_WINDOW = 100
+
+
+def root_path(p):
+    """Ruta relativa a la raíz del repo (p. ej. las del YAML) -> absoluta. None y absolutas, sin cambios."""
+    return p if p is None or os.path.isabs(p) else os.path.join(ROOT, p)
 
 
 def make_env(env_id, frame_stack=1, render_mode=None):
@@ -70,7 +77,7 @@ def restore_emulator(env, state_bytes):
 class Agent:
     # ------------------------------------------------------------------ 1.12
     def __init__(self, hyperparameter_set):
-        with open("hyperparameters.yml", "r") as file:
+        with open(HP_FILE, "r") as file:
             all_sets = yaml.safe_load(file)
             hp = all_sets[hyperparameter_set]
 
@@ -105,12 +112,12 @@ class Agent:
 
         # ---- tanda 3 (todas opcionales; sin ellas el agente es idéntico al de antes) ----
         self.action_set = hp.get("action_set")          # p. ej. [1, 4, 5] = FIRE, RIGHTFIRE, LEFTFIRE
-        self.demo_glob = hp.get("demo_glob")            # p. ej. "demos/demo_*.npz"
+        self.demo_glob = root_path(hp.get("demo_glob"))  # p. ej. "humano/demos/demo_*.npz" (relativa a la raíz)
         self.demo_ratio = hp.get("demo_ratio", 0.25)    # fracción de cada mini-batch sacada de tus partidas
         self.demo_margin = hp.get("demo_margin", 0.0)   # peso de la pérdida de margen de DQfD (0 = no)
         self.demo_start_prob = hp.get("demo_start_prob", 0.0)    # prob. de empezar un episodio en un estado tuyo
         self.demo_start_min_score = hp.get("demo_start_min_score", 0)  # solo estados con >= puntos (oleadas avanzadas)
-        self.init_model = hp.get("init_model")          # .pt con el que inicializar la red
+        self.init_model = root_path(hp.get("init_model"))  # .pt con el que inicializar la red
         self.corner_penalty = hp.get("corner_penalty", 0.0)   # castigo por paso pegado a una pared...
         self.corner_patience = hp.get("corner_patience", 30)  # ...a partir de N pasos seguidos (30 = 2 s)
 
@@ -475,7 +482,7 @@ class Agent:
 
     def load_start_states(self):
         states = []
-        for f in sorted(glob.glob(self.demo_glob or "demos/demo_*.npz")):
+        for f in sorted(glob.glob(self.demo_glob or root_path("humano/demos/demo_*.npz"))):
             d = np.load(f, allow_pickle=True)
             if "emu_states" not in d.files:
                 continue

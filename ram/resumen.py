@@ -1,9 +1,9 @@
 """Resumen de los entrenamientos en curso: una fila por log.
 "pared" = % medio de pasos pegado a una pared en los últimos 100 episodios (solo logs nuevos; alto = se esconde).
 
-Uso:  python resumen.py                 -> todos los runs/ss4_long_*.log
-      python resumen.py "runs/*.log"    -> otro patrón
-      watch -n 60 python resumen.py     -> se refresca cada minuto (Ctrl+c para salir)
+Uso:  python ram/resumen.py                 -> todos los runs/ss4_long_*.log
+      python ram/resumen.py "runs/*.log"    -> otro patrón
+      watch -n 60 python ram/resumen.py     -> se refresca cada minuto (Ctrl+c para salir)
 """
 import glob
 import os
@@ -14,7 +14,9 @@ EP = re.compile(r"ep\s+(\d+) \| r=\s*(-?\d+) \| media100=\s*([\d.]+) \| ε=([\d.
 WALL = re.compile(r"\| pared (\d+)%")
 EV = re.compile(r"EVAL ep (\d+): media\d+=([\d.]+)")
 
-pattern = sys.argv[1] if len(sys.argv) > 1 else "runs/ss4_long_*.log"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNS_DIR = os.environ.get("DQN_RUNS_DIR", os.path.join(ROOT, "runs"))
+pattern = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RUNS_DIR, "ss4_long_*.log")
 rows = []
 for path in sorted(glob.glob(pattern)):
     last, evals, best_m100, walls = None, [], 0.0, []

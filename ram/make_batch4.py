@@ -10,9 +10,10 @@ Cribado: 6 grupos x 2 semillas = 12 entrenamientos de 3.000 episodios. Ejecutar 
   b4_lrdec   learning rate decreciente: 1e-4 -> 1e-5 (exponencial a lo largo de los 3.000 episodios)
 La comparación sin cambios: ss4_long_s1/s2/s3, ya reevaluados (eval_snapshots, cada 200 episodios).
 
-Uso:  python make_batch4.py
+Uso:  python ram/make_batch4.py
 """
 import argparse
+import os
 
 import yaml
 
@@ -27,7 +28,7 @@ p = argparse.ArgumentParser()
 p.add_argument("--base", default="ss4_long_s1")
 p.add_argument("--episodes", type=int, default=3000)
 p.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
-p.add_argument("--file", default="hyperparameters.yml")
+p.add_argument("--file", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "hyperparameters.yml"))
 args = p.parse_args()
 
 d = yaml.safe_load(open(args.file))

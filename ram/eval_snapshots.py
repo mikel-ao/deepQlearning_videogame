@@ -3,14 +3,14 @@ Evalúa los snapshots guardados con muchas partidas (ε=0, sin entrenar) para co
 cuáles son buenos de verdad. Guarda una tabla CSV y copia el mejor como modelo confirmado.
 
 Uso (desde la carpeta del proyecto, con dql activado):
-    python eval_snapshots.py demonattack_stack4 --episodes 200 400          # solo esos dos
-    python eval_snapshots.py demonattack_stack4 --every 50 --games 20        # todos (≈ 10 min)
+    python ram/eval_snapshots.py demonattack_stack4 --episodes 200 400          # solo esos dos
+    python ram/eval_snapshots.py demonattack_stack4 --every 50 --games 20        # todos (≈ 10 min)
 
 Salida:
     runs/<set>_snapshot_eval[_eps<ε>]_g<partidas>.csv   episodio, media, desviación, min, mediana, max
     runs/<set>_best_confirmed[_eps<ε>]_g<partidas>.pt    el snapshot con mejor media
 Para verlo jugar:
-    python agent.py <set> --model runs/<set>_best_confirmed_g30.pt
+    python ram/agent.py <set> --model runs/<set>_best_confirmed_g30.pt
 """
 import argparse
 import random
@@ -25,7 +25,7 @@ import numpy as np
 import torch
 import yaml
 
-from agent import make_env
+from agent import HP_FILE, RUNS_DIR, make_env
 from dqn import build_dqn
 
 torch.set_num_threads(1)          # no robar CPU a un entrenamiento que esté en marcha
@@ -69,10 +69,10 @@ def main():
     p.add_argument("--epsilon", type=float, default=0.0, help="ε durante la evaluación (0 = greedy; 0.05 como el paper)")
     args = p.parse_args()
 
-    with open("hyperparameters.yml") as f:
+    with open(HP_FILE) as f:
         hp = yaml.safe_load(f)[args.hyperparameters]
 
-    snap_dir = os.path.join("runs", f"{args.hyperparameters}_snapshots")
+    snap_dir = os.path.join(RUNS_DIR, f"{args.hyperparameters}_snapshots")
     snaps = {int(re.search(r"ep_(\d+)", s).group(1)): s
              for s in glob.glob(os.path.join(snap_dir, "ep_*.pt"))}
     if args.episodes:
@@ -107,7 +107,7 @@ def main():
     # el nombre incluye ε y nº de partidas; el CSV ACUMULA: evaluar otros episodios añade filas
     # (si un episodio ya estaba, se actualiza) -> nunca se pierde una evaluación anterior
     tag = ("" if args.epsilon == 0 else f"_eps{args.epsilon:g}") + f"_g{args.games}"
-    out = os.path.join("runs", f"{args.hyperparameters}_snapshot_eval{tag}.csv")
+    out = os.path.join(RUNS_DIR, f"{args.hyperparameters}_snapshot_eval{tag}.csv")
     merged = {}
     if os.path.exists(out):
         with open(out) as f:
@@ -127,7 +127,7 @@ def main():
     rows = [r for r in rows if r[0] in snaps or os.path.exists(os.path.join(snap_dir, f"ep_{r[0]:05d}.pt"))]
     best = max(rows, key=lambda r: r[1])
     snaps.setdefault(best[0], os.path.join(snap_dir, f"ep_{best[0]:05d}.pt"))
-    best_path = os.path.join("runs", f"{args.hyperparameters}_best_confirmed{tag}.pt")
+    best_path = os.path.join(RUNS_DIR, f"{args.hyperparameters}_best_confirmed{tag}.pt")
     shutil.copy(snaps[best[0]], best_path)
     sem = best[2] / np.sqrt(args.games)
     print(f"\nMejor de todas las evaluadas ({len(rows)} snapshots): episodio {best[0]} con media {best[1]:.1f} ± {sem:.1f} (error estándar, {args.games} partidas)")

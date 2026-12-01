@@ -8,9 +8,9 @@ Para cada grupo junta sus semillas y usa solo los snapshots 200, 400, ..., 3000 
   - escondidos           nº de snapshots que se esconden: partidas de > 15.000 pasos y mediana <= 100
   - pared                % medio del tiempo pegado a una pared
 
-Uso:  python compare_groups.py                                   # tanda 3 frente a la base
-      python compare_groups.py --groups ss4_long b4_clip b4_tau b4_n3 b4_duel b4_mdqn b4_lrdec   # tanda 4
-      python compare_groups.py --groups b3_a3 b3_demo ss4_long --max-ep 3000
+Uso:  python ram/compare_groups.py                                   # tanda 3 frente a la base
+      python ram/compare_groups.py --groups ss4_long b4_clip b4_tau b4_n3 b4_duel b4_mdqn b4_lrdec   # tanda 4
+      python ram/compare_groups.py --groups b3_a3 b3_demo ss4_long --max-ep 3000
 """
 import argparse
 import csv
@@ -19,6 +19,9 @@ import math
 import os
 import re
 from statistics import mean
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUNS_DIR = os.environ.get("DQN_RUNS_DIR", os.path.join(ROOT, "runs"))
 
 p = argparse.ArgumentParser()
 p.add_argument("--groups", nargs="+",
@@ -37,7 +40,7 @@ NAMES = {"ss4_long": "base (6 acciones)", "b3_a3": "3 acciones", "b3_demo": "+ m
 
 
 def load(run):
-    path = os.path.join("runs", f"{run}_snapshot_eval_g30.csv")
+    path = os.path.join(RUNS_DIR, f"{run}_snapshot_eval_g30.csv")
     if not os.path.exists(path):
         return []
     rows = []

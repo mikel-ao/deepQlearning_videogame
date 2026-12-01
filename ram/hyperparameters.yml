@@ -680,7 +680,8 @@ b3_demo_s1:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
 b3_demo_s2:
   seed: 2
@@ -708,7 +709,8 @@ b3_demo_s2:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
 b3_demo_s3:
   seed: 3
@@ -736,7 +738,8 @@ b3_demo_s3:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
 b3_dqfd_s1:
   seed: 1
@@ -764,7 +767,8 @@ b3_dqfd_s1:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
   demo_margin: 1.0
 b3_dqfd_s2:
@@ -793,7 +797,8 @@ b3_dqfd_s2:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
   demo_margin: 1.0
 b3_dqfd_s3:
@@ -822,7 +827,8 @@ b3_dqfd_s3:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
   demo_margin: 1.0
 b3_start_s1:
@@ -851,7 +857,8 @@ b3_start_s1:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
   demo_start_prob: 0.3
   demo_start_min_score: 1000
@@ -881,7 +888,8 @@ b3_start_s2:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
   demo_start_prob: 0.3
   demo_start_min_score: 1000
@@ -911,7 +919,8 @@ b3_start_s3:
   torch_threads: 1
   device: cpu
   action_set: *id001
-  demo_glob: demos/demo_*.npz
+  # ruta actualizada en la reorganización de carpetas (antes: demos/demo_*.npz)
+  demo_glob: humano/demos/demo_*.npz
   demo_ratio: 0.25
   demo_start_prob: 0.3
   demo_start_min_score: 1000
