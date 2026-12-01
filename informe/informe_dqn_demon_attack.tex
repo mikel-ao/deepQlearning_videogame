@@ -1,0 +1,358 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\IfFileExists{spanish.ldf}{\usepackage[spanish,es-noshorthands,es-tabla]{babel}}{%
+  \renewcommand{\figurename}{Figura}\renewcommand{\tablename}{Tabla}%
+  \renewcommand{\abstractname}{Resumen}\renewcommand{\refname}{Referencias}%
+  \renewcommand{\contentsname}{Índice}}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelfont=bf}
+\captionsetup[table]{position=top,skip=6pt}
+\graphicspath{{figuras/}}
+
+\title{Deep Q-Learning en Demon Attack (Atari 2600):\\de la memoria RAM a los píxeles}
+\author{Mikel Anibarro Ortega}
+\date{Diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Se entrena un agente de Deep Q-Learning (DQN) para jugar a \emph{Demon Attack} en el Arcade Learning Environment.
+Con la memoria RAM de la consola (128 bytes) como entrada y una red densa, cinco series de experimentos no superan
+una media de $\approx\!1\,240$ puntos: el agente encuentra buenas políticas pero no las conserva y a menudo aprende a
+esconderse en una esquina. Al usar la imagen de la pantalla con una red convolucional, la media sube a
+$\approx\!7\,400$. Un \emph{learning rate} que decrece a lo largo del entrenamiento es el cambio decisivo: duplica
+el rendimiento con 10 millones de pasos y, con 25 millones, el mejor agente alcanza
+$\mathbf{72\,736 \pm 3\,358}$ puntos en 100 partidas nuevas, 37 veces la media de un jugador humano en las mismas condiciones.
+\end{abstract}
+
+\section{Planteamiento}
+
+\paragraph{Entorno.} \texttt{ALE/DemonAttack-v5} (Gymnasium + ale-py 0.12): 6 acciones (NOOP, FIRE, RIGHT, LEFT,
+RIGHTFIRE, LEFTFIRE), \emph{frameskip} 4 (el agente decide 15 veces por segundo), \emph{sticky actions} con
+probabilidad 0,25 (Machado et al., 2018) y un límite de 108\,000 fotogramas por partida (30 minutos de juego).
+La puntuación aumenta con la oleada (hasta 35, 70 y 140 puntos por demonio desde la oleada 11), así que una puntuación
+alta implica, sobre todo, sobrevivir mucho tiempo.
+
+\paragraph{Protocolo de evaluación.} Las medias que se dan durante el entrenamiento incluyen exploración y son
+ruidosas. Todos los resultados de este informe salen de una evaluación aparte: cada \emph{snapshot} del modelo
+(guardado periódicamente) juega 30 partidas con semillas fijas y sin exploración ($\varepsilon = 0$). Para el modelo
+final se usan dos pasos (sección~\ref{sec:final}): \emph{selección} de candidatos con esas 30 partidas y
+\emph{confirmación} con 100 partidas nuevas, para evitar la sobreestimación que produce elegir el máximo
+entre muchos candidatos ruidosos.
+La figura~\ref{fig:prog} resume el resultado de todo el trabajo: el mejor modelo de cada etapa.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\linewidth]{fig1_progresion.pdf}
+\caption{Puntuación media del mejor modelo de cada etapa (escala logarítmica), con error estándar donde se reevaluó.}
+\label{fig:prog}
+\end{figure}
+
+\paragraph{Materiales y equipos.} El trabajo se repartió entre dos equipos (tabla~\ref{tab:hw}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Equipos utilizados. Software: Python 3.11, PyTorch (CPU en el portátil; CUDA 12.8 en la estación),
+Gymnasium 1.x y ale-py 0.12.1.}
+\label{tab:hw}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+ & \textbf{Portátil} & \textbf{Estación de trabajo} \\ \midrule
+Equipo      & MacBook Air (Apple M2) & PC con Ubuntu \\
+CPU         & Apple M2 (8 núcleos) & Intel Xeon E5-2697A v4, 2,60\,GHz: 16 núcleos / 32 hilos \\
+Memoria     & 8\,GB & 64\,GB \\
+GPU         & --- (solo CPU) & NVIDIA GeForce RTX 5060, 8\,GB de VRAM \\
+Uso         & Fase 1 (RAM, una semilla por experimento); grabación de las partidas humanas y behavior cloning &
+              Series 2--5 con RAM en CPU (hasta 15 entrenamientos en paralelo, un hilo cada uno) y todos los
+              entrenamientos con píxeles en la GPU \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Métodos}
+
+\subsection{DQN}
+La red estima $Q_\theta(s,a)$, la recompensa futura descontada de tomar la acción $a$ en el estado $s$, y se entrena
+minimizando la pérdida de Huber respecto al objetivo
+\begin{equation}
+  y = r + \gamma\,(1-d)\,\max_{a'} Q_{\bar\theta}(s',a'), \qquad \gamma = 0{,}99,
+\end{equation}
+donde $Q_{\bar\theta}$ es una copia de la red que se actualiza cada 10\,000 pasos (\emph{red objetivo}). Se usan los
+componentes estándar de Mnih et al.\ (2015), cada uno por una razón concreta:
+
+\begin{itemize}\itemsep0pt
+  \item \textbf{Replay memory} (100\,000--500\,000 transiciones) y mini-lotes aleatorios de 32: rompen la correlación
+        entre pasos consecutivos.
+  \item \textbf{Red objetivo}: evita que el objetivo $y$ cambie con cada actualización y persiga su propia cola.
+  \item \textbf{$\varepsilon$-greedy}: exploración que se reduce hasta 0,05 (RAM) o 0,01 (píxeles).
+  \item \textbf{Recompensa recortada a $\pm1$} y \textbf{pérdida de Huber}: escala estable de $Q$ y gradientes acotados.
+  \item \textbf{Perder una vida es terminal para el aprendizaje} ($d=1$), aunque la partida siga. Morir cuesta
+        exactamente el valor futuro que se pierde. Se descartó premiar la supervivencia, porque enseñaba al agente
+        a esconderse en lugar de disparar.
+  \item \textbf{4 estados apilados}: un solo estado no dice hacia dónde se mueven las balas.
+\end{itemize}
+
+\subsection{Mejoras probadas}
+\begin{itemize}\itemsep0pt
+  \item \textbf{Double DQN}, \textbf{Dueling DQN}, \textbf{retornos de $n$ pasos}, \textbf{gradient clipping}
+        y \textbf{red objetivo suave} (Polyak): variantes clásicas de estabilidad.
+  \item \textbf{Munchausen-DQN} (Vieillard et al., 2020): objetivo regularizado por entropía, la idea de
+        Soft Actor-Critic adaptada a acciones discretas,
+        \begin{equation}
+          y = r + \alpha\,\big[\tau \log \pi(a|s)\big]_{l_0}^{0}
+              + \gamma\,(1-d)\sum_{a'}\pi(a'|s')\big(Q_{\bar\theta}(s',a') - \tau\log\pi(a'|s')\big),
+        \end{equation}
+        con $\pi = \mathrm{softmax}(Q_{\bar\theta}/\tau)$, $\alpha=0{,}9$, $\tau=0{,}03$ y $l_0=-1$.
+  \item \textbf{Learning rate decreciente}: $\eta_t = \eta_0\,(\eta_\text{fin}/\eta_0)^{t/T}$ con
+        $\eta_0 = 10^{-4}$, $\eta_\text{fin} = 10^{-5}$ y $T$ la duración del entrenamiento. Aprende deprisa al
+        principio y, al final, hace correcciones tan pequeñas que ya no destruye lo aprendido.
+  \item \textbf{Partidas humanas}: 12 partidas del autor más una sesión con vidas infinitas (49\,000 pasos en total),
+        usadas para \emph{behavior cloning} y como demostraciones dentro del DQN (al estilo de DQfD, Hester et al., 2018).
+\end{itemize}
+
+\subsection{Dos formas de ver el juego: RAM frente a píxeles}
+
+\begin{table}[ht]
+\centering\small
+\caption{Las dos representaciones del estado.}
+\label{tab:repr}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+                 & \textbf{RAM} & \textbf{Píxeles} \\ \midrule
+Entrada          & 128 bytes $\times$ 4 estados = 512 números & 4 imágenes de $84\times84$ en gris = 28\,224 números \\
+Preprocesado     & ninguno (bytes $/255$) & gris, máximo de los 2 últimos fotogramas, $84\times84$ \\
+Red              & MLP 512--256--256--6 & CNN de Mnih et al.: 3 convoluciones + capa de 512 \\
+Hardware         & CPU, 1 hilo por entrenamiento & GPU (RTX 5060) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La RAM es la forma más compacta del estado: la posición del cañón, de los demonios y de las balas, las vidas o la
+oleada están en bytes concretos. Pero esos bytes no vienen etiquetados ni ordenados en el espacio. Para esquivar,
+la red tiene que descubrir qué bytes son su posición y la de cada bala y aprender su diferencia, una relación que
+una red densa no tiene ningún sesgo para encontrar. En la imagen, en cambio, la bala y el cañón están literalmente
+uno junto al otro. Una red convolucional aplica los mismos filtros en toda la imagen, así que detecta formas
+(bala, demonio, cañón) y sus relaciones espaciales con muchos menos ejemplos. La sección~\ref{sec:res} muestra
+que esa diferencia de \emph{sesgo inductivo} pesa más que cualquiera de los ajustes del algoritmo.
+
+\section{Resultados}\label{sec:res}
+
+\subsection{Fase RAM: el techo de la representación}
+
+\begin{table}[ht]
+\centering\small
+\caption{Resumen de la fase RAM. ``Media'' es la media de las evaluaciones de 30 partidas de todos los
+\emph{snapshots} de un grupo (15 por semilla, de 200 a 3\,000 episodios); los $\pm$ son errores estándar.}
+\label{tab:ram}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}Xr>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Serie} & \textbf{Qué se probó} & \textbf{Resultado} & \textbf{Conclusión} \\ \midrule
+1 (Mac)   & DQN, Double DQN, 4 estados, vida = terminal       & 1\,218 $\pm$ 80   & vida terminal + 4 estados, la mejor curva \\
+2         & 4 semillas $\times$ 10\,000 episodios            & 1\,239 $\pm$ 143  & 4/4 semillas encuentran picos y los olvidan \\
+2b        & lr $5\!\cdot\!10^{-5}$ y $2{,}5\!\cdot\!10^{-5}$, castigo $-1$, red objetivo lenta & 1\,004 $\pm$ 128 & ninguno sube el techo \\
+3         & 3 acciones, partidas humanas, DQfD, castigo esquinas & media 410 (base) & ninguna mejora a la base \\
+4         & clipping, Polyak, $n$-step, dueling, Munchausen, lr decr. & media 514 (Munch.) & solo Munchausen (+25\,\%) y lr decr.\ (+9\,\%) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Dos problemas se repiten en todas las series (tabla~\ref{tab:ram}):
+\begin{itemize}\itemsep0pt
+  \item \textbf{Inestabilidad.} La política buena dura menos de 100 episodios: por ejemplo,
+        215 $\to$ \textbf{1\,032} $\to$ 231 en tres snapshots seguidos de una semilla. Por eso el mejor modelo
+        se elige reevaluando snapshots y no es nunca el último.
+  \item \textbf{Esconderse.} Algunos snapshots se quedan en la pared disparando hacia arriba: sobreviven los 30
+        minutos con $\approx\!70$ puntos (mediana 60--70, figura~\ref{fig:rangos}).
+\end{itemize}
+Munchausen fue la única mejora con efecto claro con la RAM: la mayor media de snapshots (514 frente a 410) y ningún
+snapshot escondido. Pero ninguna variante rompió el techo de $\approx\!1\,250$ puntos.
+
+\paragraph{Partidas humanas.} El autor juega 12 partidas en las mismas condiciones: $1\,961 \pm 277$ (mediana 1\,793).
+El clon entrenado con ellas se queda muy por debajo (tabla~\ref{tab:bc}): imita las teclas, pero no ve sus
+consecuencias, así que nunca aprende cuándo apartarse. Usadas como demostraciones dentro del DQN (serie 3),
+tampoco mejoran a la base.
+
+\begin{table}[ht]
+\centering\small
+\caption{Behavior cloning con 35\,000 pasos de partidas humanas (30 partidas de evaluación).}
+\label{tab:bc}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Clon} & \textbf{Media} & \textbf{Comportamiento} \\ \midrule
+Clases balanceadas      & 0              & va a la esquina y no dispara \\
+Sin balancear           & 184 $\pm$ 57   & nivel aleatorio \\
+Disparo siempre activo  & 731 $\pm$ 98   & dispara quieto, casi no esquiva \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Fase píxeles: de 7\,000 a 73\,000 puntos}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{fig2_curvas.pdf}
+\caption{Evaluación (30 partidas, $\varepsilon=0$) a lo largo del entrenamiento. Líneas finas: semillas; gruesas:
+media del grupo. Con el lr decreciente, el $\eta$ final se alcanza a los 10\,M (naranja) o a los 25\,M pasos (granate).}
+\label{fig:curvas}
+\end{figure}
+
+\begin{table}[ht]
+\centering\small
+\caption{Configuraciones con píxeles. Todos los valores son medias de 30 partidas. La media de snapshots del grupo
+de 25\,M incluye su primera mitad, cuando el $\eta$ todavía es alto.}
+\label{tab:pix}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcrrr@{}}
+\toprule
+\textbf{Grupo} & \textbf{Sem.} & \textbf{Media snaps.} & \textbf{Mejor snapshot} & \textbf{Snapshot final} \\
+               &               & \textbf{($\geq$2\,M)} & \multicolumn{2}{c}{(miles de puntos, por semilla)} \\ \midrule
+DQN                    & 4 & 7\,405  & 11,2 / 10,5 / 9,6 / 9,1  & 10,2 / 8,6 / 7,4 / 6,0 \\
+Munchausen             & 2 & 7\,044  & 9,5 / 11,4               & 8,4 / 7,8 \\
+lr decreciente, 10\,M  & 3 & 16\,911 & 53,3 / 41,8 / 34,2       & 19,2 / 41,8 / 34,2 \\
+lr decreciente, 25\,M  & 4 & 25\,754 & 46,4 / 71,9 / 63,5 / 58,9 & 33,5 / 66,4 / 63,5 / 58,3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Píxeles frente a RAM.} Con el mismo DQN y la misma configuración, la imagen multiplica la puntuación
+por $\approx\!6$ (tabla~\ref{tab:pix}, figura~\ref{fig:curvas}). Al ver al agente jugar, la diferencia es
+cualitativa: \textbf{esquiva las balas} y juega por el centro (1--5\,\% del tiempo en la pared), cuando el agente
+de RAM nunca aprendió a esquivar.
+
+\paragraph{Munchausen no se transfiere.} Con píxeles, Munchausen empata con DQN (7\,044 frente a 7\,405 de media).
+Lo que ayudaba con la RAM, probablemente a compensar su inestabilidad, no aporta cuando la representación ya es buena.
+
+\paragraph{El learning rate decreciente es el cambio decisivo.} Con 10\,M pasos duplica la media de snapshots
+(16\,911 frente a 7\,405), y las tres semillas superan a todas las de DQN. Con píxeles, DQN se estanca en
+$\approx\!8\,000$ porque, con un $\eta$ fijo, cada actualización sigue moviendo la política alrededor de un nivel. Con el
+$\eta$ decreciente, las últimas actualizaciones son lo bastante pequeñas para refinarla sin romperla, y la curva
+sigue subiendo justo cuando el $\eta$ es más bajo (figura~\ref{fig:curvas}). Al estirar el mismo descenso a 25\,M pasos,
+el agente pasa más tiempo con un $\eta$ intermedio y sigue mejorando: los snapshots finales de tres de las cuatro
+semillas superan los 58\,000 puntos.
+
+En resumen, la progresión del modelo es: \emph{RAM + MLP} (1\,239) $\to$ \emph{píxeles + CNN} ($\approx\!11\,000$)
+$\to$ \emph{+ lr decreciente, 10\,M} (41\,722 reevaluado) $\to$ \emph{+ lr decreciente, 25\,M} (72\,736).
+Munchausen aportó en la fase RAM, pero no forma parte del modelo final.
+
+
+\section{Análisis exploratorio de las puntuaciones}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{fig3_eda_rangos.pdf}
+\caption{Distribución de puntuaciones por partida de modelos representativos: rango mínimo--máximo (línea),
+media $\pm$ desviación típica (caja), media (círculo) y mediana (rombo). Escala logarítmica.}
+\label{fig:rangos}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{fig4_distribuciones.pdf}
+\caption{Puntuaciones partida a partida. Triángulos: partidas cortadas por el límite de 30 minutos con el agente vivo.}
+\label{fig:dist}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{fig5_dispersion.pdf}
+\caption{Todos los snapshots con píxeles a partir de 2\,M pasos. Izquierda: la desviación típica crece en proporción
+a la media (coeficiente de variación $\approx$ 0,4--0,6). Derecha: la peor de 30 partidas frente a la media.}
+\label{fig:disp}
+\end{figure}
+
+\paragraph{Forma de las distribuciones.} Las puntuaciones por partida son muy asimétricas
+(figuras~\ref{fig:rangos} y~\ref{fig:dist}). Una partida termina cuando el agente pierde todas sus vidas, y la
+puntuación crece con el tiempo que sobrevive, así que unas pocas muertes tempranas generan una cola de valores bajos,
+mientras que las partidas largas se acumulan contra el límite de tiempo. El modelo final de 25\,M tiene 9 de 30 partidas
+cortadas por el límite (todas entre 102\,000 y 110\,000 puntos), así que su media es una \textbf{cota inferior}; la
+del modelo de 10\,M, solo 2 de 30.
+
+\paragraph{¿Por qué no se descartan modelos por su rango mínimo--máximo?} El rango no sirve como criterio por sí solo,
+por tres motivos:
+\begin{enumerate}\itemsep0pt
+  \item \textbf{Escala con la media.} La desviación típica es proporcional a la media (figura~\ref{fig:disp},
+        izquierda): un modelo que sobrevive más tiene partidas más largas y más variables. El ganador tiene el rango más
+        amplio de todos (9\,960--109\,135), y aun así es el mejor en cualquier partida típica.
+  \item \textbf{El máximo está truncado} por el límite de 30 minutos, que comprime la parte alta del rango en los modelos buenos.
+  \item \textbf{El rango depende de una sola partida} en cada extremo, la medida menos estable de todas.
+\end{enumerate}
+Lo que sí se usó para descartar fue:
+\begin{itemize}\itemsep0pt
+  \item \textbf{La media} de 30 partidas: criterio principal, confirmado después con 100 partidas nuevas.
+  \item \textbf{La mediana frente a la media}, para detectar políticas degeneradas: los snapshots escondidos tienen
+        mediana $\approx\!60$--$70$ con partidas de 27\,000 pasos, y el clon balanceado, mediana 0.
+  \item \textbf{La peor partida} como indicador de fiabilidad (figura~\ref{fig:disp}, derecha). El mejor modelo de 10\,M
+        tenía partidas de 110 y 280 puntos (muertes casi inmediatas); los mejores de 25\,M no bajan de $\approx\!10\,000$.
+        A igualdad de media, se preferiría el de peor partida más alta, que es el sentido correcto de ``poca diferencia
+        entre mínimo y máximo''.
+\end{itemize}
+
+\section{Modelo final}\label{sec:final}
+
+\begin{table}[ht]
+\centering\small
+\caption{Los cinco mejores snapshots según la selección, reevaluados con 100 partidas nuevas.}
+\label{tab:final}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Snapshot} & \textbf{Selección (30)} & \textbf{Confirmación (100)} & \textbf{EE} & \textbf{Mediana} & \textbf{Mín.--máx.} \\ \midrule
+semilla 12, 22\,M & 71\,928 & \textbf{72\,736} & 3\,358 & 76\,952 & 9\,960--109\,135 \\
+semilla 12, 24\,M & 66\,530 & 72\,252 & 3\,595 & 83\,120 & 8\,335--110\,585 \\
+semilla 12, 25\,M & 66\,414 & 65\,975 & 3\,533 & 70\,588 & 10\,110--109\,940 \\
+semilla 14, 23\,M & 58\,865 & 60\,353 & 3\,771 & 52\,260 & 6\,390--106\,440 \\
+semilla 13, 25\,M & 63\,479 & 53\,895 & 3\,258 & 47\,730 & 140--106\,450 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El ganador es el snapshot de 22\,M pasos de la semilla 12: \textbf{72\,736 $\pm$ 3\,358 puntos} (mediana 76\,952)
+en 100 partidas que no se usaron para elegirlo (tabla~\ref{tab:final}). Su resultado se mantiene al reevaluarlo,
+mientras que el de la semilla 13 cae de 63\,479 a 53\,895: el efecto que este protocolo en dos pasos existe para
+corregir. Los snapshots de 22\,M y 24\,M están estadísticamente empatados.
+
+\paragraph{Generalización.} El mejor modelo de 10\,M, evaluado sin reentrenar con la dificultad ``A'' (demonios más
+agresivos, nunca vista), conserva un 35\,\% de su rendimiento: 14\,398 $\pm$ 1\,811 frente a 41\,722 $\pm$ 4\,762.
+Ha aprendido a jugar, pero no de forma robusta a cambios del juego. Los modos 3, 5 y 7 no arrancan en ale-py 0.12.
+
+\section{Limitaciones}
+\begin{itemize}\itemsep0pt
+  \item Pocas semillas por configuración (2--4); las diferencias de menos de $\approx\!15\,\%$ no son concluyentes.
+  \item 25\,M pasos frente a los 50\,M del paper de DQN. La comparación con sus cifras (9\,711 de DQN y 3\,401 de su
+        referencia humana) es solo orientativa: su protocolo no usa sticky actions y evalúa con $\varepsilon=0{,}05$.
+  \item La referencia humana es una sola persona, en 12 partidas.
+  \item El límite de 30 minutos trunca el 30\,\% de las partidas del mejor modelo.
+\end{itemize}
+
+\section{Conclusiones}
+\begin{enumerate}\itemsep0pt
+  \item \textbf{La representación pesa más que el algoritmo.} Cinco series de ajustes sobre la RAM movieron la media
+        un 25\,\%; pasar a píxeles con una CNN la multiplicó por $\approx\!6$.
+  \item \textbf{La estabilidad del final del entrenamiento es la segunda palanca.} El learning rate decreciente apenas
+        se notó con la RAM (+9\,\%), pero con píxeles duplicó la media a 10\,M pasos y, con un descenso más largo,
+        llevó al mejor modelo: 72\,736 puntos, 37 veces la media humana y 59 veces el mejor agente de RAM.
+  \item \textbf{Las mejoras no se transfieren entre representaciones}: Munchausen ayudó con la RAM y no con píxeles.
+  \item \textbf{Evaluar bien es parte del método}: reevaluar snapshots, separar selección y confirmación y mirar
+        medianas y peores partidas evitó varias conclusiones equivocadas basadas en evaluaciones cortas.
+\end{enumerate}
+
+\begin{thebibliography}{9}\small
+\bibitem{mnih} Mnih, V. et al. (2015). Human-level control through deep reinforcement learning. \emph{Nature}, 518, 529--533.
+\bibitem{machado} Machado, M. C. et al. (2018). Revisiting the Arcade Learning Environment: evaluation protocols and open problems for general agents. \emph{JAIR}, 61, 523--562.
+\bibitem{vieillard} Vieillard, N., Pietquin, O. y Geist, M. (2020). Munchausen reinforcement learning. \emph{NeurIPS}.
+\bibitem{hester} Hester, T. et al. (2018). Deep Q-learning from demonstrations. \emph{AAAI}.
+\bibitem{haarnoja} Haarnoja, T. et al. (2018). Soft Actor-Critic: off-policy maximum entropy deep reinforcement learning with a stochastic actor. \emph{ICML}.
+\end{thebibliography}
+
+\end{document}
