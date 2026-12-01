@@ -35,7 +35,7 @@ confirmación (100 partidas nuevas).
 ## Estructura del repositorio
 
 ```
-ram/          Fase RAM: agente, red, replay, hiperparámetros, evaluación, tandas de experimentos y vídeos
+ram/          Fase RAM: agente, red, replay, hiperparámetros, evaluación, series de experimentos y vídeos
 pixeles/      Fase píxeles: DQN con CNN (simple y vectorizado), selección final, generalización y vídeo
 humano/       Partidas humanas: grabación, behavior cloning y las demostraciones grabadas (demos/)
 informe/      Informe en LaTeX y PDF, figuras y el script que las genera
@@ -78,14 +78,14 @@ y PyTorch con CUDA.
 
 | Archivo | Qué hace |
 |---|---|
-| `agent.py` | Entrenamiento y prueba. Incluye el entorno con apilado opcional, ε-greedy, replay, DQN / Double DQN, red objetivo, pérdida de vida como terminal, evaluación periódica, snapshots, checkpoints y gráfica. También las opciones de las tandas 3–5: 3 acciones, partidas humanas, margen DQfD, arranque desde estados del emulador, castigo por esquinas, clipping, Polyak, n-step, dueling, Munchausen y lr decreciente. |
+| `agent.py` | Entrenamiento y prueba. Incluye el entorno con apilado opcional, ε-greedy, replay, DQN / Double DQN, red objetivo, pérdida de vida como terminal, evaluación periódica, snapshots, checkpoints y gráfica. También las opciones de las series 3–5: 3 acciones, partidas humanas, margen DQfD, arranque desde estados del emulador, castigo por esquinas, clipping, Polyak, n-step, dueling, Munchausen y lr decreciente. |
 | `dqn.py` | La red: MLP de dos capas ocultas (y variante dueling) de la RAM normalizada a un valor Q por acción. |
 | `experience_replay.py` | Replay memory: cola de tamaño fijo con muestreo aleatorio. |
-| `hyperparameters.yml` | Un bloque por experimento: `demonattack_*` (fase 1), `ss4_long_*` (fase 2) y `b2_*` … `b5_*` (tandas 2–5). |
+| `hyperparameters.yml` | Un bloque por experimento: `demonattack_*` (fase 1), `ss4_long_*` (fase 2) y `b2_*` … `b5_*` (series 2–5). |
 | `eval_snapshots.py` | Reevalúa snapshots con muchas partidas y semillas fijas. El CSV (`runs/<set>_snapshot_eval_g30.csv`) acumula resultados, y el mejor se copia como `runs/<set>_best_confirmed_g30.pt`. |
 | `compare_groups.py` | Compara grupos de entrenamientos (todas sus semillas) a partir de las reevaluaciones. |
 | `resumen.py` | Tabla con el estado de cada entrenamiento en curso (episodio, media, mejor evaluación, velocidad, % en la pared). |
-| `make_batch2.py` … `make_batch5.py` | Generan los bloques de las tandas 2 a 5 en `hyperparameters.yml`. Se ejecutan una sola vez. |
+| `make_batch2.py` … `make_batch5.py` | Generan los bloques de las series 2 a 5 en `hyperparameters.yml`. Se ejecutan una sola vez. |
 | `run_long.sh` | Lanza en tmux los entrenamientos largos de la fase 2. |
 | `make_video.py` | MP4 de progreso, con una partida por snapshot. |
 | `test_env.py` | Comprobación rápida del entorno con acciones aleatorias (abre una ventana). |
@@ -144,7 +144,7 @@ python ram/eval_snapshots.py ss4_long_s3 --every 100
 `run_long.sh` fija `OMP_NUM_THREADS=1` y `MKL_NUM_THREADS=1`, y los bloques usan `torch_threads: 1`, para que los
 procesos no compitan por los núcleos. Cada uno ocupa ~1,5 GB de RAM con una replay de 500.000.
 
-### Tandas 2 a 5 (RAM)
+### Series 2 a 5 (RAM)
 
 Los bloques ya están en `ram/hyperparameters.yml`. Los `make_batch*.py` solo hacen falta para regenerarlos en un YAML
 nuevo (se niegan a ejecutarse si los bloques ya existen). Cada entrenamiento se lanza igual que en la fase 2, y los
@@ -218,7 +218,7 @@ python informe/figuras.py           # lee results/ y escribe informe/figuras/
 | Pérdida | MSE (Huber desde los experimentos `stable`) |
 
 Hardware: un **MacBook Air M2** (solo CPU, ~2.500 pasos/s) para la fase 1 y las partidas humanas, y una estación
-**Ubuntu** (Xeon E5-2697A v4, 16 núcleos, 64 GB, RTX 5060) para las tandas 2–5 en CPU (hasta 15 en paralelo) y para
+**Ubuntu** (Xeon E5-2697A v4, 16 núcleos, 64 GB, RTX 5060) para las series 2–5 en CPU (hasta 15 en paralelo) y para
 todo lo de píxeles en GPU.
 
 ### Fase 1: experimentos en el Mac
@@ -258,14 +258,14 @@ Mejor snapshot confirmado de cada uno (30 partidas, mismas semillas, ε = 0; med
 - A veces el agente **se esconde en una esquina**: sobrevive hasta el límite de 27.000 pasos disparando hacia
   arriba y hace unos 70 puntos.
 
-### Tandas 2 a 5
+### Series 2 a 5
 
-| Tanda | Qué se probó | Resultado |
+| Serie | Qué se probó | Resultado |
 |---|---|---|
 | 2 (`b2_*`) | lr 5e-5 y 2,5e-5, castigo −1 al perder vida, red objetivo cada 30.000 pasos | 1.004 ± 128; ninguno sube el techo |
 | 3 (`b3_*`) | 3 acciones, partidas humanas en el replay, margen DQfD, arranque desde estados humanos, castigo por esquinas | ninguna mejora a la base (media de snapshots 410) |
 | 4 (`b4_*`) | gradient clipping, red objetivo suave, n-step, dueling, Munchausen, lr decreciente | solo Munchausen (+25 %, media 514, ningún snapshot escondido) y lr decreciente (+9 %) |
-| 5 (`b5_*`) | más semillas de Munchausen y lr decreciente, Munchausen + lr decreciente y Munchausen + castigo por esquinas | confirmación de la tanda 4; sus cifras no se recogen en el informe |
+| 5 (`b5_*`) | más semillas de Munchausen y lr decreciente, Munchausen + lr decreciente y Munchausen + castigo por esquinas | se paró antes de terminar para dedicar la máquina a píxeles |
 
 Ninguna de las variantes de RAM superó el techo de ≈ 1.250 puntos.
 
