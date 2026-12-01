@@ -8,12 +8,12 @@ Controles:  ← →  moverse   |   ESPACIO  disparar (se puede combinar con ← 
             ESC o cerrar la ventana  terminar (se guarda todo lo jugado)
 
 Uso (en el Mac, con dql activado):
-    python record_human.py                 # velocidad real del juego (15 decisiones/s)
-    python record_human.py --fps 10        # más lento = más fácil, mismas reglas
-    python record_human.py --sticky 0      # sin "sticky actions" (más preciso para ti)
-    python record_human.py --infinite-lives   # nunca hay game over: para llegar a las oleadas difíciles
+    python humano/record_human.py                 # velocidad real del juego (15 decisiones/s)
+    python humano/record_human.py --fps 10        # más lento = más fácil, mismas reglas
+    python humano/record_human.py --sticky 0      # sin "sticky actions" (más preciso para ti)
+    python humano/record_human.py --infinite-lives   # nunca hay game over: para llegar a las oleadas difíciles
 
-Cada sesión se guarda en demos/demo_<fecha>.npz con:
+Cada sesión se guarda en humano/demos/demo_<fecha>.npz con:
     states (N,512) uint8, actions (N,), rewards (N,), next_states (N,512),
     terminated (N,) fin de partida, life_lost (N,) perdió una vida, scores (partidas,),
     emu_states: estado completo del emulador cada 30 pasos (para que el DQN pueda empezar
@@ -31,6 +31,8 @@ import pygame
 from gymnasium.utils.play import play
 
 gym.register_envs(ale_py)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del repo
+DEMOS_DIR = os.path.join(ROOT, "humano", "demos")
 LIVES_RAM = 114        # byte de la RAM con las vidas de reserva en Demon Attack (ale.lives() = este valor + 1)
 
 
@@ -120,8 +122,8 @@ def main():
         if n == 0:
             print("No se ha grabado nada.")
             return
-        os.makedirs("demos", exist_ok=True)
-        out = os.path.join("demos", f"demo_{time.strftime('%Y%m%d_%H%M%S')}.npz")
+        os.makedirs(DEMOS_DIR, exist_ok=True)
+        out = os.path.join(DEMOS_DIR, f"demo_{time.strftime('%Y%m%d_%H%M%S')}.npz")
         np.savez_compressed(
             out,
             states=np.stack(buf["states"]), actions=np.array(buf["actions"], dtype=np.int64),

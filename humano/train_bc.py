@@ -1,14 +1,14 @@
 """
-Behavior cloning: entrena la misma red del DQN para imitar tus partidas (demos/*.npz).
+Behavior cloning: entrena la misma red del DQN para imitar tus partidas (humano/demos/*.npz).
 
 Es aprendizaje supervisado: estado de la RAM (512 bytes) -> acción que pulsaste.
 La salida es un .pt compatible con agent.py, así que se puede ver jugar igual que los demás:
-    python agent.py ss4_long_s1 --model models/bc.pt
+    python ram/agent.py ss4_long_s1 --model models/bc.pt
 
 Uso:
-    python train_bc.py                    # entrena y evalúa con 30 partidas (ε=0)
-    python train_bc.py --balance          # pesa menos NOOP si lo pulsas casi siempre
-    python train_bc.py --eval-games 0     # solo entrenar
+    python humano/train_bc.py                    # entrena y evalúa con 30 partidas (ε=0)
+    python humano/train_bc.py --balance          # pesa menos NOOP si lo pulsas casi siempre
+    python humano/train_bc.py --eval-games 0     # solo entrenar
 
 Validación: las ÚLTIMAS partidas grabadas (no frames al azar: los frames seguidos se parecen
 tanto que una validación aleatoria daría un acierto falso).
@@ -16,10 +16,14 @@ tanto que una validación aleatoria daría un acierto falso).
 import argparse
 import glob
 import os
+import sys
 
 import numpy as np
 import torch
 from torch import nn
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del repo
+sys.path.insert(0, os.path.join(ROOT, "ram"))                           # agent.py, dqn.py, eval_snapshots.py
 
 from agent import make_env
 from dqn import DQN
@@ -30,9 +34,9 @@ np.random.seed(0)
 
 
 def load_demos(frame_stack):
-    files = sorted(glob.glob("demos/demo_*.npz"))
+    files = sorted(glob.glob(os.path.join(ROOT, "humano", "demos", "demo_*.npz")))
     if not files:
-        raise SystemExit("No hay demostraciones en demos/. Graba primero con record_human.py")
+        raise SystemExit("No hay demostraciones en humano/demos/. Graba primero con record_human.py")
     S, A, T, scores = [], [], [], []
     for f in files:
         d = np.load(f, allow_pickle=True)
@@ -58,7 +62,7 @@ def main():
                    help="NOOP->FIRE, RIGHT->RIGHTFIRE, LEFT->LEFTFIRE: el clon solo decide hacia dónde moverse")
     p.add_argument("--lag", type=int, default=0,
                    help="emparejar el estado t con tu acción t+lag (tu tiempo de reacción, ~3 pasos = 200 ms)")
-    p.add_argument("--out", default="models/bc.pt")
+    p.add_argument("--out", default=os.path.join(ROOT, "models", "bc.pt"))
     args = p.parse_args()
 
     S, A, T, scores, nfiles = load_demos(args.frame_stack)

@@ -7,14 +7,19 @@ Dos alternativas:
   --stay-bias X    restar X al logit de "quieto" (FIRE) antes de decidir: le cuesta más quedarse quieto
 
 Uso:
-    python play_clone.py models/bc_fire.pt --sample --watch          # verlo jugar
-    python play_clone.py models/bc_fire.pt --sample --games 30       # evaluar (mismas semillas que siempre)
-    python play_clone.py models/bc_fire.pt --stay-bias 0.5 --games 30
+    python humano/play_clone.py models/bc_fire.pt --sample --watch          # verlo jugar
+    python humano/play_clone.py models/bc_fire.pt --sample --games 30       # evaluar (mismas semillas que siempre)
+    python humano/play_clone.py models/bc_fire.pt --stay-bias 0.5 --games 30
 """
 import argparse
+import os
+import sys
 
 import numpy as np
 import torch
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # raíz del repo
+sys.path.insert(0, os.path.join(ROOT, "ram"))                           # agent.py, dqn.py, eval_snapshots.py
 
 from agent import make_env
 from dqn import DQN
